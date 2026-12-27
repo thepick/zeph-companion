@@ -22,8 +22,9 @@ static bool trusted(const wchar_t* s){return s&&!wcsncmp(s,home,_countof(home)-1
 #include "panel.inc"
 #include "downloads.inc"
 #include "permission.inc"
-API BOOL update_idle(){
- return !IsWindowVisible(prefs::wnd) && prefs::messages.empty() && prefs::saving.empty() && !download_request::pending;
+API BOOL update_idle(BOOL requested){
+ return (requested || !IsWindowVisible(prefs::wnd)) && (!prefs::wnd || IsWindowEnabled(prefs::wnd)) &&
+        IsWindowEnabled(mainwin) && prefs::messages.empty() && prefs::saving.empty() && !download_request::pending;
 }
 static void link(const wchar_t* s,BOOL user){
  if(user&&s&&!wcsncmp(s,L"https://",8)&&!wcspbrk(s,L"\"\\\r\n\t "))

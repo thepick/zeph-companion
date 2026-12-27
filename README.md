@@ -41,9 +41,9 @@ When a file arrives in Streams, Companion selects it and shows its details witho
 
 The installer name shows the build date and 24-hour time in Bangkok. Windows Properties and Installed apps show the same stamp as **YYYY.MM.DD.HHMM**.
 
-Open **Settings > Advanced > Updates** to check the installed version, use **Check for updates** or turn off **Automatic updates**. With automatic updates off, a manual check only reports whether a release is available.
+Open **Settings > Advanced > Updates** and select **Check for updates**. If a newer version is available, select **Update and restart**. Zeph closes Settings and restarts itself. A visible inbox reopens, and a minimized app returns to the tray. You can do this even with automatic updates turned off. If Zeph is busy, finish transfers and close any draft or dialog before trying again.
 
-With updates on, the app checks GitHub shortly after startup and then daily while running. It retries an unsuccessful check after an hour. It verifies the release signature and installer SHA-256 before starting a newer build. It waits for the tray, closed Settings, no detected draft or dialog, and no active download. Finish uploads before minimizing. A small panel shows progress and confirms the installed version. The app returns to the tray and keeps your local profile and settings. Zeph controls session renewal.
+With **Automatic updates** on, Zeph checks GitHub shortly after startup and daily while running. It retries an unsuccessful check after an hour. Background installation waits for the tray, closed Settings, no detected draft or dialog, and no active download. Finish uploads before minimizing. Both update paths verify the signed release metadata and installer SHA-256 before starting the installer. A small panel shows progress and confirms the installed version. Zeph keeps your local profile and settings. Zeph controls session renewal.
 
 Only published stable releases trigger desktop updates. Firefox and Zen check for add-on updates separately. The desktop updater leaves the optional Windows 11 menu package alone. Run setup manually if you want to repair the installation or change the menu integration. Finish open drafts and transfers first.
 

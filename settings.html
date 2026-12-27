@@ -22,7 +22,7 @@ h2{font-size:14px;font-weight:650;margin:22px 0 9px 2px}
 .copy{min-width:0;flex:1}.name{font-size:14px;font-weight:600}.desc{font-size:12.5px;line-height:1.45;color:var(--muted);margin-top:3px;overflow-wrap:anywhere;user-select:text}
 .row:has(:disabled) .name{color:var(--muted)}:disabled{cursor:default;opacity:.56}
 .control,select{flex:none;width:156px;min-height:33px;min-width:0;padding:6px 10px;border:1px solid var(--outline);border-radius:var(--control-radius);background:var(--control);font-size:13px;font-weight:500}
-.control{color:var(--accent)}.control:hover,select:hover:enabled{border-color:var(--accent)}.danger{color:var(--danger)}select{padding-right:5px}
+.control{color:var(--accent)}.control.ready{background:var(--on);color:white;border-color:var(--on)}.control:hover,select:hover:enabled{border-color:var(--accent)}.danger{color:var(--danger)}select{padding-right:5px}
 input[type=checkbox]{appearance:none;position:relative;flex:none;width:42px;height:23px;border-radius:20px;background:transparent;border:1.5px solid var(--track);margin:0;cursor:pointer}
 input[type=checkbox]:before{position:absolute;content:"";height:13px;width:13px;border-radius:50%;left:4px;top:4px;background:var(--muted)}
 input:checked{background:var(--on);border-color:var(--on)}input:checked:before{left:23px;background:white}
@@ -225,7 +225,11 @@ function sync(){
  desc('complete',s.alerts==='1'?'Show an alert after a download or successful upload.':'Turn on “Show notifications” in Notifications to use this setting.');
  const check=$('#checkUpdate');
  if(check){
+  const ready=s.updateAvailable==='1';
   check.disabled=s.checking==='1';
+  check.textContent=ready?'Update and restart':'Check for updates';
+  check.onclick=()=>post(ready?'action:installUpdate':'action:checkUpdate');
+  check.classList.toggle('ready',ready);
   const hint=$('#hint-checkUpdate');
   hint.setAttribute('role','status');
   const note=s.updateText||(s.updates==='0'?'Automatic updates are off.':'');

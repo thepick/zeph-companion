@@ -47,7 +47,7 @@ extern "system" {
     fn open_addon_settings();
     fn connection_status(label: W);
     fn refresh_options();
-    fn update_idle()->i32;
+    fn update_idle(requested:i32)->i32;
     fn open_settings();
 }
 thread_local! {
@@ -164,6 +164,7 @@ unsafe extern "C" fn pref_command(id:i32,value:i32)->i32 {
             9=>dispatch(w,8)?,
             11=>updates::manual(),
             12=>updates::changed(value==1),
+            13=>updates::install_now(idle_for_update(w,true)),
             10=>{
                 if drafting() || OCCUPIED.get() || STATE.get()=="Draft or dialog open" || FILE.with_borrow(|f|f.is_some()){
                     return Err("Finish or close your draft first. Nothing was replaced.".into());
@@ -335,11 +336,11 @@ unsafe fn dispatch(w: usize, id: usize) -> Res<()> {
 thread_local! {
     static LAST_RECEIPT: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
 }
-unsafe fn idle_for_update(w:usize)->bool {
+unsafe fn idle_for_update(w:usize,requested:bool)->bool {
     // Allow the inbox script time to locate a new card and begin a download.
     if LAST_RECEIPT.get().is_some_and(|t|t.elapsed()<Duration::from_secs(30)){return false}
-    TRAY.get() && VIEW_READY.get() && IsWindowVisible(w)==0 && update_idle()!=0 &&
-        notice_active()==0 && !drafting() && !OCCUPIED.get() && STATE.get()!="Draft or dialog open" &&
+    VIEW_READY.get() && (requested || (TRAY.get() && IsWindowVisible(w)==0 && notice_active()==0)) &&
+        update_idle(requested as i32)!=0 && !drafting() && !OCCUPIED.get() && STATE.get()!="Draft or dialog open" &&
         FILE.with_borrow(Option::is_none)
 }
 unsafe extern "system" fn proc(w: usize, m: u32, a: usize, b: isize) -> isize {
@@ -378,8 +379,8 @@ unsafe extern "system" fn proc(w: usize, m: u32, a: usize, b: isize) -> isize {
                 stage(w)
             }
             3 | 4 => {
-                LAST_RECEIPT.set(Some(std::time::Instant::now()));
                 if a == 3 {
+                    LAST_RECEIPT.set(Some(std::time::Instant::now()));
                     let n = b.clamp(1,5) as u32;
                     let count = file_count().saturating_add(n);
                     let _ = install::save(&pending(),count.to_string().as_bytes());
@@ -439,7 +440,8 @@ unsafe extern "system" fn proc(w: usize, m: u32, a: usize, b: isize) -> isize {
             _ => 0,
         },
         AUTO_QUIT => {
-            if !updates::allowed(a) || !idle_for_update(w){return 0}
+            let Some(requested)=updates::requested_by(a) else{return 0};
+            if !idle_for_update(w,requested){return 0}
             return DestroyWindow(w) as isize
         }
         QUIT => {
@@ -464,7 +466,7 @@ unsafe extern "system" fn proc(w: usize, m: u32, a: usize, b: isize) -> isize {
             read(w);
             focus_view()
         }
-        0x113 if a==6=>updates::tick(idle_for_update(w)),
+        0x113 if a==6=>updates::tick(idle_for_update(w,false),idle_for_update(w,true)),
         0x113 if a==5=>end_draft(w,false),
         0x113 if a==4=>finish_activation(w),
         0x113 if a==3=>match transfer::poll(){

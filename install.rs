@@ -291,7 +291,7 @@ fn pause(automatic:bool) -> Res<(Pause, Gate, bool)> {
                 hidden = IsWindowVisible(h) == 0;
                 if automatic {
                     let mut accepted=0;
-                    if !hidden || SendMessageTimeoutW(h,AUTO_QUIT,std::process::id() as usize,0,2,5000,&mut accepted)==0 || accepted!=1 {
+                    if SendMessageTimeoutW(h,AUTO_QUIT,std::process::id() as usize,0,2,5000,&mut accepted)==0 || accepted!=1 {
                         return Err("Update postponed.".into());
                     }
                 } else if PostMessageW(h, QUIT, 0, 0) == 0 && GetLastError() == 5 && instance() == h {
@@ -335,6 +335,7 @@ fn upgrade() -> Res<bool> {
     }
     unsafe {feedback_stage(1)};
     let paused=pause(true)?;
+    let hidden=paused.2;
     unsafe {feedback_stage(2)};
     let mut changed=0;
     let result=(|| -> Res<()> {
@@ -356,10 +357,10 @@ fn upgrade() -> Res<bool> {
         for (_,dest,previous) in replacements[..changed].iter().rev(){let _=save(dest,previous);}
         updates::record_failure(&payload);
         drop(paused);
-        let _=Command::new(exe()).arg("--tray").spawn();
+        let _=Command::new(exe()).arg(if hidden {"--tray"}else{"--open"}).spawn();
         return Err(error)
     }
-    Ok(true)
+    Ok(hidden)
 }
 fn install_and_launch(start: bool, automatic:bool) -> Res<i32> {
     let hidden = if automatic {upgrade()?} else {apply(start,false)?};

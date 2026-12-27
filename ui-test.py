@@ -6,7 +6,7 @@ with sync_playwright() as pw:
  errors=[]
  page.on("pageerror", lambda error: errors.append(str(error)))
  page.add_init_script("""let s={dark:'0',version:'2026.12.27.1820',online:'1',status:'Connected',device:'Home PC',devices:['Android Phone','Office PC'],screens:2,folder:'C:\\\\Users\\\\Example\\\\Downloads',start:'1',close:'1',front:'1',open:'0',menu:'1',theme:'0',alerts:'1',preview:'0',seconds:'5',badge:'1',disconnect:'1',rename:'1',feedImages:'1',auto:'0',highlight:'1',complete:'1',recipient:''};
- window.chrome.webview={addEventListener(k,fn){this.fn=fn},postMessage(m){let [mode,k,v]=m.split(':');if(mode==='set'){s[k]=v;if(k==='theme')s.dark=v==='2'?'1':'0';s.saved=true}this.fn({data:{...s}})}}""")
+ window.fixture=s; window.chrome.webview={addEventListener(k,fn){this.fn=fn},postMessage(m){let [mode,k,v]=m.split(':');if(mode==='set'){s[k]=v;if(k==='theme')s.dark=v==='2'?'1':'0';s.saved=true}this.fn({data:{...s}})}}""")
  page.goto(Path('settings.html').resolve().as_uri())
  for w,h in [(940,705),(640,510),(520,460)]:
   page.set_viewport_size({'width':w,'height':h})
@@ -43,6 +43,32 @@ with sync_playwright() as pw:
     assert page.evaluate("document.activeElement.id==='complete'")
     assert page.locator('main').evaluate('e=>e.scrollTop')==y
     assert page.locator('#recipient').input_value()=='Android Phone'
+   if i==3:
+    check=page.locator('#checkUpdate')
+    page.evaluate("""window.originalPost=window.chrome.webview.postMessage;window.sent=[];window.chrome.webview.postMessage=m=>{sent.push(m)};
+      window.displayUpdate=props=>window.chrome.webview.fn({data:{...window.fixture,...props}});void 0""")
+    for auto in ['0','1']:
+     page.evaluate("auto=>displayUpdate({updates:auto})",auto)
+     assert check.inner_text()=='Check for updates'
+     check.click()
+     assert page.evaluate("sent.at(-1)")=='action:checkUpdate'
+     page.evaluate("displayUpdate({checking:'1',updateText:'Checking GitHub for a newer version…'})")
+     assert check.is_disabled()
+     page.evaluate("""auto=>displayUpdate({updates:auto,checking:'0',updateAvailable:'1',
+       updateText:'Version 2026.12.28.0102 is available. Zeph will close Settings and restart for you.'})""",auto)
+     assert check.is_enabled() and check.inner_text()=='Update and restart'
+     assert page.locator('#updates').is_checked()==(auto=='1')
+     assert check.evaluate('c=>c.scrollWidth<=c.clientWidth+1')
+     assert page.evaluate("document.querySelector('main').scrollWidth<=document.querySelector('main').clientWidth")
+     if auto=='0':page.screenshot(path=f'update-ready-{w}.png')
+     check.press('Enter')
+     assert page.evaluate("sent.at(-1)")=='action:installUpdate'
+     assert page.locator('#updates').is_checked()==(auto=='1')
+     page.evaluate("displayUpdate({checking:'1',updateText:'Installing the update and restarting Zeph…'})")
+     assert check.is_disabled()
+     page.evaluate("displayUpdate({checking:'0',updateText:'You’re up to date.'})")
+     assert check.is_enabled() and check.inner_text()=='Check for updates'
+    page.evaluate("window.chrome.webview.postMessage=window.originalPost;displayUpdate({})")
    if i==1:
     page.locator('#alerts').uncheck()
     assert page.locator('#seconds').is_disabled() and page.locator('#badge').is_enabled()

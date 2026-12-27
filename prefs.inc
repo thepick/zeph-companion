@@ -82,7 +82,7 @@ wstring folder(){
 }
 void msg(const wstring& s){if(ready&&ui)ui->PostWebMessageAsJson(json({{L"msg",s}}).c_str());}
 wstring updateText;
-bool checking=false;
+bool checking=false,updateAvailable=false;
 bool showAddon=false;
 void failedSave(const wstring& key){
  if(ready&&ui)ui->PostWebMessageAsJson(json({{L"failed",key}}).c_str());
@@ -91,6 +91,7 @@ void snapshot(bool saved=false){
  if(!ready||!ui)return;
  Values data=opt;
  data[L"updateText"]=updateText;data[L"checking"]=checking?L"1":L"0";
+ data[L"updateAvailable"]=updateAvailable?L"1":L"0";
  if(showAddon){data[L"showAddon"]=L"1";showAddon=false;}
  data[L"start"]=pref_command(1,-1)?L"1":L"0";
  data[L"open"]=pref_command(2,-1)?L"1":L"0";
@@ -193,6 +194,7 @@ void action(const wstring& s){
  }
  if(s==L"action:close")ShowWindow(wnd,SW_HIDE);
  else if(s==L"action:checkUpdate")pref_command(11,0);
+ else if(s==L"action:installUpdate"&&updateAvailable&&IsWindowVisible(wnd))pref_command(13,0);
  else if(s==L"action:folder")browse();
  else if(s==L"action:cache")clearCache();
  else if(s==L"action:test"){if(!notice(L"Zeph Companion",L"Test notification · Nothing was sent.",true))msg(L"Windows could not show this notification.");}
@@ -249,6 +251,7 @@ API void connection_status(LPCWSTR text){prefs::connection(text);}
 API void refresh_options(){prefs::sync();prefs::snapshot();}
 
 API BOOL update_enabled(){return prefs::on(L"updates");}
-API void update_status(LPCWSTR text,BOOL checking){
+API void update_status(LPCWSTR text,BOOL checking,BOOL available){
+ prefs::updateAvailable=available;
  prefs::updateText=text;prefs::checking=checking;prefs::snapshot();
 }

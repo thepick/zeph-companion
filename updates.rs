@@ -28,7 +28,7 @@ extern "C" {
         sig: *const u8,
         n: u32,
     ) -> i32;
-    fn update_status(text: W, checking: i32);
+    fn update_status(text: W, checking: i32, available: i32);
     fn update_enabled() -> i32;
 }
 
@@ -129,6 +129,9 @@ fn fetch(
     let Some((version, hash)) = offer(current, &download)? else {
         return Ok(None);
     };
+    package(version, hash, download).map(Some)
+}
+fn package(version: String, hash: String, download: impl Fn(&str, usize) -> Check<Vec<u8>>) -> Check<Package> {
     let stamp = format!(
         "{}_{}-{}",
         version[..10].replace('.', "-"),
@@ -140,11 +143,7 @@ fn fetch(
     if digest(&bytes)? != hash {
         return Err(INVALID);
     }
-    Ok(Some(Package {
-        version,
-        hash,
-        bytes,
-    }))
+    Ok(Package { version, hash, bytes })
 }
 
 // Only clean up our own staged copy. A preexisting, unrelated file must block staging.
@@ -225,14 +224,53 @@ fn launch(p: &Package) -> io::Result<Child> {
 enum State {
     Idle(Instant),
     Checking(thread::JoinHandle<Check<Option<Package>>>),
-    Ready(Package),
-    Installing(Child),
+    Ready(Package, Instant),
+    Downloading(thread::JoinHandle<Check<Package>>),
+    Installing { child: Child, requested: bool },
 }
 thread_local! {
     static TASK: RefCell<State> = RefCell::new(State::Idle(Instant::now()+Duration::from_secs(45)));
 }
 fn status(s: &str, checking: bool) {
-    unsafe { update_status(wide(s).as_ptr(), checking as i32) }
+    unsafe { update_status(wide(s).as_ptr(), checking as i32, 0) }
+}
+fn available(s: &str) {
+    unsafe { update_status(wide(s).as_ptr(), 0, 1) }
+}
+fn install(state: &mut State, pkg: Package, requested: bool) {
+    match launch(&pkg) {
+        Ok(child) => {
+            *state = State::Installing { child, requested };
+            status("Installing the update and restarting Zeph…", true);
+        }
+        Err(_) => {
+            *state = State::Idle(Instant::now()+RETRY);
+            status(FAILED, false);
+        }
+    }
+}
+fn blocked() {
+    available("Zeph is busy. Finish any draft or transfer, or wait a moment and try again. Settings can stay open.");
+}
+pub fn install_now(safe: bool) {
+    TASK.with_borrow_mut(|state| {
+        if !matches!(state, State::Ready(_, _)) { return; }
+        if !safe { blocked(); return; }
+        let State::Ready(pkg, _) = std::mem::replace(state, State::Idle(Instant::now()+RETRY)) else { unreachable!() };
+        if !pkg.bytes.is_empty() {
+            install(state, pkg, true);
+            return;
+        }
+        // A check with automatic updates off downloaded only signed metadata.
+        // Install exactly the version offered, without changing the preference.
+        match thread::Builder::new().spawn(move || package(pkg.version, pkg.hash, get)) {
+            Ok(job) => {
+                *state = State::Downloading(job);
+                status("Downloading and verifying the update…", true);
+            }
+            Err(_) => status(FAILED, false),
+        }
+    })
 }
 fn start(state: &mut State) {
     if !matches!(state, State::Idle(_)) {
@@ -269,7 +307,7 @@ pub fn manual() {
 }
 pub fn changed(enabled: bool) {
     TASK.with_borrow_mut(|state| {
-        if !matches!(state, State::Installing(_)) {
+        if !matches!(state, State::Installing { .. } | State::Downloading(_)) {
             *state = State::Idle(Instant::now());
             status(
                 if enabled {
@@ -282,13 +320,18 @@ pub fn changed(enabled: bool) {
         }
     })
 }
-pub fn allowed(pid: usize) -> bool {
+// Only the exact staged child can authorize shutdown. A background install
+// must still meet the original tray-only rules at the moment of handoff.
+pub fn requested_by(pid: usize) -> Option<bool> {
     TASK.with(|task| {
-        task.try_borrow()
-            .is_ok_and(|s| matches!(&*s,State::Installing(child) if child.id() as usize==pid))
+        let state = task.try_borrow().ok()?;
+        match &*state {
+            State::Installing { child, requested } if child.id() as usize == pid => Some(*requested),
+            _ => None,
+        }
     })
 }
-pub fn tick(quiet: bool) {
+pub fn tick(quiet: bool, safe: bool) {
     if cfg!(qa) {
         return;
     }
@@ -311,22 +354,30 @@ pub fn tick(quiet: bool) {
                 match job.join().unwrap_or(Err(NETWORK)) {
                     Err(e)=>status(e,false),
                     Ok(None)=>{*state=State::Idle(now+DAY);status("You’re up to date.",false)},
-                    Ok(Some(pkg)) if pkg.bytes.is_empty() || unsafe{update_enabled()==0}=>{
-                        status(&format!("Version {} is available. Turn on automatic updates to install it, or download it from GitHub.",pkg.version),false);
-                    }
                     Ok(Some(pkg))=>{
-                        status(&format!("Version {} is ready. Close Settings and minimize Zeph to install when transfers finish.",pkg.version),true);
-                        *state=State::Ready(pkg);
+                        available(&format!("Version {} is available. Zeph will close Settings and restart for you.",pkg.version));
+                        *state=State::Ready(pkg,now+DAY);
                     }
                 }
             },
-            State::Ready(pkg) if quiet=>{
-                match launch(pkg){
-                    Ok(child)=>*state=State::Installing(child),
-                    Err(_)=>{*state=State::Idle(now+RETRY);status(FAILED,false)}
+            // A manual-only offer must not indefinitely replace Check for updates.
+            State::Ready(_,expires) if now>=*expires=>{
+                *state=State::Idle(now);
+                status("Check again for the latest version.",false);
+            }
+            State::Ready(pkg,_) if quiet && !pkg.bytes.is_empty() && unsafe{update_enabled()!=0}=>{
+                let State::Ready(pkg, _)=std::mem::replace(state,State::Idle(now+RETRY)) else{unreachable!()};
+                install(state,pkg,false);
+            },
+            State::Downloading(job) if job.is_finished()=>{
+                let State::Downloading(job)=std::mem::replace(state,State::Idle(now+RETRY)) else{unreachable!()};
+                match job.join().unwrap_or(Err(NETWORK)) {
+                    Ok(pkg) if safe=>install(state,pkg,true),
+                    Ok(pkg)=>{*state=State::Ready(pkg,now+DAY);blocked()},
+                    Err(e)=>status(e,false),
                 }
             },
-            State::Installing(child)=>{
+            State::Installing {child,..}=>{
                 if matches!(child.try_wait(),Ok(None)){return;}
                 *state=State::Idle(now+RETRY);
                 let _=fs::remove_file(stage());
