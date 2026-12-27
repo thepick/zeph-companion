@@ -55,7 +55,7 @@ Before the next submission, recheck Mozilla's validator for the Android 140 warn
 Keep the add-on ID and HTTPS update URL stable across releases. Submit the three packaged files to Mozilla as an unlisted desktop extension. Wait for approval and use the original signed download for every step. The package checks compare the archive contents. Firefox or Zen must also verify the signature.
 
 1. After collecting the signed download as described above, update the bundled XPI, corresponding sources and pinned SHA-256. Run **node addon-test.cjs**. Commit these files locally.
-2. Run **python build-addon.py --feed** with a full Git checkout. This generates **updates.json** from the signed XPI and pins its URL to the commit containing those exact bytes. The feed is independent of the latest Windows release. Commit the feed and push both commits together to main.
+2. Run **python build-addon.py --feed** with a full Git checkout. This generates **updates.json** from the signed XPI and pins its URL to the commit containing those exact bytes. The feed is independent of the latest Windows release. Run **node addon-test.cjs --release**, commit the feed and push both commits together to main.
 3. Verify the public feed, linked XPI and SHA-256 without authentication. Allow for GitHub caching. In the browser's Add-ons Manager, check for updates and confirm the expected version. Keep older signed builds and their commits available.
 4. Include the same signed XPI in the next Windows build and attach its dated copy to that release. Use the desktop release procedure below. A Windows-only update leaves the browser feed unchanged.
 

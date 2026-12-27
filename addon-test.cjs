@@ -8,6 +8,18 @@ const gecko=m.browser_specific_settings.gecko;
 assert.equal(gecko.id,'zeph-companion@thepick.local');
 assert.equal(gecko.update_url,'https://raw.githubusercontent.com/thepick/zeph-companion/main/updates.json');
 assert.deepEqual(m.permissions,['menus','nativeMessaging']);assert(!m.host_permissions&&!m.commands&&!m.content_scripts);
+if(process.argv.includes('--release')){
+ const xpi=fs.readFileSync('Zeph-Companion.xpi');
+ const hash=require('node:crypto').createHash('sha256').update(xpi).digest('hex');
+ const feed=JSON.parse(fs.readFileSync('updates.json','utf8')).addons[gecko.id].updates;
+ assert.equal(feed.length,1);
+ const [offer]=feed;
+ assert.equal(offer.version,m.version);
+ assert.equal(offer.update_hash,'sha256:'+hash);
+ assert.equal(offer.applications.gecko.strict_min_version,gecko.strict_min_version);
+ assert.match(offer.update_link,/^https:\/\/raw\.githubusercontent\.com\/thepick\/zeph-companion\/[a-f0-9]{40}\/Zeph-Companion\.xpi$/);
+ console.log('PASS: GitHub add-on feed, signed package hash and version');
+}
 vm.runInNewContext(fs.readFileSync('addon/background.js','utf8'),{browser,URL,TextEncoder,clearTimeout,setTimeout:()=>{}});
 (async()=>{
  assert.match(title,/Open Zeph Companion.*Settings > Advanced > Browser add-on > Set up/);

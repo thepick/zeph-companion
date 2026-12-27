@@ -1,0 +1,18 @@
+{
+  "addons": {
+    "zeph-companion@thepick.local": {
+      "updates": [
+        {
+          "version": "2026.12.27.2149",
+          "update_link": "https://raw.githubusercontent.com/thepick/zeph-companion/fb1b3f6df32e88e9d9a0b22d3728acbaa3e362ff/Zeph-Companion.xpi",
+          "update_hash": "sha256:a51ec61c74f60bc7bde909d6442cf930448539f08ee276d19bc2e554d851b4a6",
+          "applications": {
+            "gecko": {
+              "strict_min_version": "140.0"
+            }
+          }
+        }
+      ]
+    }
+  }
+}
