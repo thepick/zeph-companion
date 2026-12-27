@@ -2,7 +2,7 @@ const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/st
 const event=()=>({addListener(f){this.f=f}}),msgs=[],items=[],badges=[];
 let title='';
 const port={onMessage:event(),onDisconnect:event(),postMessage:x=>msgs.push(x)};
-const browser={menus:{onClicked:event(),create:o=>items.push(o.id),removeAll:async()=>{}},runtime:{onInstalled:event(),connectNative:h=>{assert.equal(h,'local.zeph.status');return port},sendNativeMessage:async(h,v)=>{assert.equal(h,'local.zeph.status');msgs.push(v);return true}},action:{setTitle(o){title=o.title},setBadgeText:o=>badges.push(o.text),setBadgeBackgroundColor(){}}};
+const browser={menus:{onClicked:event(),create:o=>items.push(o.id),removeAll:async()=>{}},runtime:{onStartup:event(),onInstalled:event(),connectNative:h=>{assert.equal(h,'local.zeph.status');return port},sendNativeMessage:async(h,v)=>{assert.equal(h,'local.zeph.status');msgs.push(v);return true}},action:{setTitle(o){title=o.title},setBadgeText:o=>badges.push(o.text),setBadgeBackgroundColor(){}}};
 const m=JSON.parse(fs.readFileSync('addon/manifest.json','utf8'));
 const gecko=m.browser_specific_settings.gecko;
 assert.equal(gecko.id,'zeph-companion@thepick.local');
@@ -23,9 +23,17 @@ if(process.argv.includes('--release')){
 vm.runInNewContext(fs.readFileSync('addon/background.js','utf8'),{browser,URL,TextEncoder,clearTimeout,setTimeout:()=>{}});
 (async()=>{
  assert.match(title,/Open Zeph Companion.*Settings > Advanced > Browser add-on > Set up/);
+ assert.equal(typeof browser.runtime.onStartup.f,'function','Register the MV3 startup event');
+ await browser.runtime.onStartup.f();
+ assert.deepEqual(msgs,['badge'],'One native connection on startup');
  await browser.runtime.onInstalled.f();
  assert.deepEqual(items,['link','image','selection']);assert.deepEqual(msgs,['badge']);
- port.onMessage.f(3);assert.equal(badges.at(-1),'3');port.onMessage.f(107);assert.equal(badges.at(-1),'99+');
+ port.onMessage.f(3);assert.equal(badges.at(-1),'3');
+ // A startup event may arrive after the native host has already reported a count.
+ await browser.runtime.onStartup.f();
+ assert.equal(badges.at(-1),'3');assert.equal(title,'Zeph Companion • 3 new files');
+ assert.deepEqual(msgs,['badge']);
+ port.onMessage.f(107);assert.equal(badges.at(-1),'99+');
  port.onMessage.f(0);assert.equal(badges.at(-1),'');
  const click=(menuItemId,data,incognito=false)=>browser.menus.onClicked.f({menuItemId,...data},{incognito});
  for(const [key,field,value] of [['link','linkUrl','https://example.com/page?name=1&test=%20'],['image','srcUrl','https://example.org/img.png'],['selection','selectionText','<b>hello</b>\nไทย % ☃']]){

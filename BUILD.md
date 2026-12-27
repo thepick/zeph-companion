@@ -38,7 +38,7 @@ With the desktop handler installed, run `.\menu-test.ps1` in Windows PowerShell.
 
 Microsoft.Web.WebView2 **1.0.3485.44** from [NuGet](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3485.44), archive SHA-256 **BC09150B179246AC90189649B13BE8E6B11B3AC200E817E18DF106E1F3CF489E**. The x64 loader and Win32 header are from the build/native directory. The included Microsoft license and notices apply to those components. Build checks require the expected hashes for the header, loader and add-on, plus a valid Microsoft loader signature.
 
-The optional browser add-on is Zeph Companion 2026.12.27.2149. Its source can be inspected as a ZIP archive inside the signed XPI. Changing that archive invalidates its signature.
+The optional browser add-on is Zeph Companion 2026.12.27.2215. Its source can be inspected as a ZIP archive inside the signed XPI. Changing that archive invalidates its signature.
 
 ## Versioning the optional Firefox / Zen add-on
 
@@ -50,14 +50,14 @@ After unlisted signing, run **python build-addon.py --collect SUBMISSION_ZIP MOZ
 
 ### Publishing an add-on update
 
-Before the next submission, recheck Mozilla's validator for the Android 140 warning about **data_collection_permissions**. This add-on needs the Windows native host. Keep the submission desktop-only and leave Android unchecked. Check whether Mozilla offers a desktop-only validation setting. Avoid declaring Android support or dropping Firefox 140–141 users just to silence the warning. See [Mozilla’s platform documentation](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/browser_specific_settings).
+**Desktop compatibility.** Mozilla's validator also checks the Android 140 implementation of **data_collection_permissions**, which arrived on Android in 142. It warns even when only desktop Firefox is selected. This add-on requires the Windows native host. Keep the Android checkbox clear, retain the data disclosure and keep Firefox 140 ESR support. Recheck the warning on future submissions. See [Mozilla’s platform documentation](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/browser_specific_settings).
 
 Keep the add-on ID and HTTPS update URL stable across releases. Submit the three packaged files to Mozilla as an unlisted desktop extension. Wait for approval and use the original signed download for every step. The package checks compare the archive contents. Firefox or Zen must also verify the signature.
 
 1. After collecting the signed download as described above, update the bundled XPI, corresponding sources and pinned SHA-256. Run **node addon-test.cjs**. Commit these files locally.
 2. Run **python build-addon.py --feed** with a full Git checkout. This generates **updates.json** from the signed XPI and pins its URL to the commit containing those exact bytes. The feed is independent of the latest Windows release. Run **node addon-test.cjs --release**, commit the feed and push both commits together to main.
 3. Verify the public feed, linked XPI and SHA-256 without authentication. Allow for GitHub caching. In the browser's Add-ons Manager, check for updates and confirm the expected version. Keep older signed builds and their commits available.
-4. Include the same signed XPI in the next Windows build and attach its dated copy to that release. Use the desktop release procedure below. A Windows-only update leaves the browser feed unchanged.
+4. For a standalone browser release, attach the dated XPI to its own add-on tag and publish with **--latest=false**. Confirm that **releases/latest** still points to the Windows installer. Include the same signed XPI in the next Windows build and attach its dated copy to that release. Use the desktop release procedure below. A Windows-only update leaves the browser feed unchanged.
 
 For a fork, use a distinct add-on ID, native host registration and update channel. Update the matching tests and constants before publishing.
 

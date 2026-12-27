@@ -70,5 +70,8 @@ browser.menus.onClicked.addListener(async (info,tab) => {
     warn('Open Zeph Companion, then check Settings > Advanced > Browser add-on > Set up.');
   } finally { busy = false; }
 });
+// Register synchronously so Firefox and Zen start this event page on browser startup.
+// Loading the page opens the native port once, regardless of which event woke it.
+browser.runtime.onStartup.addListener(show);
 show();
 watch();
