@@ -1,0 +1,843 @@
+(() => {
+  if (window !== window.top || location.origin !== 'https://app.zeph.to') return;
+  const emit = kind => window.chrome.webview.postMessage(kind);
+  const inbox = () => location.pathname === '/' && navigator.onLine &&
+    document.querySelector('button[data-shortcut="new"]');
+  const busy = () => document.querySelector('[data-testid="compose-sheet"],[role="dialog"],[aria-modal="true"],dialog[open]');
+  // Only settings selected by the local host enter the inbox. No authority to save
+  // settings, supply a local path, choose an arbitrary selector, or submit a draft.
+  let options={highlight:'1'}, highlightStyle, localName='', known=[],lastList='';
+  const label=x=>typeof x==='string'&&x.length<=120&&!/[\u0000-\u001f]/.test(x)?x.trim():'';
+  function applyAppearance(){
+    if(document.documentElement){
+      document.documentElement.classList.toggle('zc-feed-images',options.feedImages==='1');
+      refreshImages();
+    }
+    if(highlightStyle){highlightStyle.disabled=options.highlight==='0';labelPicker()}
+    if(options.dark!==undefined&&document.documentElement)
+      document.documentElement.classList.toggle('dark',options.dark==='1');
+  }
+  // An explicit browser share may only fill an empty Zeph draft.
+  let preparing=false;
+  async function prepareText(raw){
+    const value=raw.replace(/\r\n?/g,'\n');
+    const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+    const button=inbox();
+    if(!button||button.disabled||busy()||!value.trim()||value.length>32768)return false;
+    let touched=false;
+    const mark=e=>{if(e.isTrusted)touched=true};
+    const events=['input','pointerdown','keydown','compositionstart','change'];
+    const selector='textarea[aria-describedby="compose-kind"]';
+    for(const name of events)document.addEventListener(name,mark,true);
+    try{
+      button.click();
+      let field;
+      for(let i=0;i<45&&!touched;i++){
+        await delay(50);
+        const fields=document.querySelectorAll(selector);
+        if(fields.length===1&&fields[0].getClientRects().length){field=fields[0];break;}
+      }
+      if(!field)return false;
+      await delay(360);
+      const sheet=field.closest('[data-testid="compose-sheet"],[role="dialog"]');
+      if(!inbox()||touched||!sheet||!field.isConnected||field.disabled||field.readOnly||field.value||
+         !field.getClientRects().length||document.querySelectorAll(selector).length!==1||
+         (field.maxLength>=0&&value.length>field.maxLength)||
+         sheet.querySelector('p.truncate + p')||
+         [...sheet.querySelectorAll('input[type=file]')].some(f=>f.files?.length))return false;
+      const setter=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;
+      setter.call(field,value);
+      field.dispatchEvent(new Event('input',{bubbles:true}));
+      await delay(160);
+      if(!field.isConnected||field.value!==value)return false;
+      if(!touched)field.focus();
+      return true;
+    }finally{for(const name of events)document.removeEventListener(name,mark,true);}
+  }
+  window.chrome.webview.addEventListener('message',e=>{
+    if(typeof e.data==='string'&&e.data.startsWith('draft:')){
+      if(preparing)return;
+      preparing=true;
+      prepareText(e.data.slice(6)).catch(()=>false).then(ok=>{
+        preparing=false;emit(ok?'text-staged':'text-blocked');
+      });
+      return;
+    }
+    if(e.data?.zephPrefs!=='1')return;
+    options=e.data;applyAppearance();
+  });
+  function publish(){
+    const list=[localName,...known].join('\n');
+    if(list!==lastList){lastList=list;emit('devices:'+list);}
+  }
+  // Only the inbox has a resizable pair. Leave Zeph's single-pane view intact.
+  const panes=(()=>{
+    const key='zeph-companion.inboxSplit';
+    let left,right,pair,frame,grip,observer,drag,ratio,header;
+    try{
+      const saved=Number(localStorage.getItem(key));
+      if(saved>0&&saved<1)ratio=saved;
+    }catch{}
+    function save(){
+      try{if(ratio)localStorage.setItem(key,String(ratio));else localStorage.removeItem(key)}catch{}
+    }
+    function layout(desired){
+      const space=pair.clientWidth-grip.offsetWidth;
+      if(space<2)return;
+      const low=Math.min(300,Math.floor(space*.44));
+      const high=Math.max(low,space-360);
+      const normal=Math.min(480,Math.max(380,innerWidth*.24));
+      const target=desired??(ratio?ratio*space:normal);
+      const width=Math.min(high,Math.max(low,Math.round(target)));
+      if(desired!==undefined)ratio=width/space;
+      left.style.setProperty('--zc-width',width+'px');
+      for(const [attr,value] of [['min',low],['max',high],['now',width]])grip.setAttribute('aria-value'+attr,value);
+      grip.setAttribute('aria-valuetext',width+' pixels wide');
+    }
+    function finish(cancel){
+      if(!drag)return;
+      const {id,original}=drag;drag=null;
+      pair.classList.remove('zc-drag');
+      if(grip.hasPointerCapture(id))grip.releasePointerCapture(id);
+      if(cancel){ratio=original;layout()}else save();
+    }
+    function clear(){
+      if(!pair)return;
+      observer.disconnect();finish(true);grip.remove();
+      frame.classList.remove('zc-frame');pair.classList.remove('zc-pair');
+      left.classList.remove('zc-stream');left.style.removeProperty('--zc-width');
+      right.classList.remove('zc-detail');
+      frame.style.removeProperty('--zc-list-left');
+      frame.style.removeProperty('--zc-list-width');
+      left=right=pair=frame=grip=observer=header=null;
+    }
+    function identify(line){
+      const stream=line?.closest('section.overflow-y-auto');
+      const group=stream?.parentElement;
+      const sections=group?.querySelectorAll(':scope > section');
+      return group?.matches('.flex.items-stretch.overflow-hidden')&&sections.length===2&&sections[0]===stream&&sections[1].classList.contains('overflow-y-auto')?group:null;
+    }
+    function sync(line){
+      const group=identify(line);
+      if(!group){clear();return null}
+      const sections=group.querySelectorAll(':scope > section'),stream=sections[0];
+      if(header===line&&left===stream&&pair===group&&right===sections[1]&&grip?.parentNode===pair)return pair;
+      clear();
+      left=stream;right=sections[1];pair=group;frame=group.parentElement;
+      frame.classList.add('zc-frame');pair.classList.add('zc-pair');
+      left.classList.add('zc-stream');right.classList.add('zc-detail');
+      grip=document.createElement('div');grip.className='zc-grip';grip.tabIndex=0;
+      grip.setAttribute('role','separator');grip.setAttribute('aria-orientation','vertical');
+      grip.setAttribute('aria-label','Streams width');
+      grip.title='Drag to resize Streams. Use the arrow keys to adjust or double-click to reset.';
+      grip.addEventListener('pointerdown',e=>{
+        if(e.button!==0||!e.isPrimary||drag||busy())return;
+        e.preventDefault();grip.focus({preventScroll:true});grip.setPointerCapture(e.pointerId);
+        drag={id:e.pointerId,x:e.clientX,width:left.offsetWidth,original:ratio};
+        pair.classList.add('zc-drag');
+      });
+      grip.addEventListener('pointermove',e=>{
+        if(drag?.id===e.pointerId)layout(drag.width+e.clientX-drag.x);
+      });
+      grip.addEventListener('pointerup',e=>{if(drag?.id===e.pointerId)finish(false)});
+      for(const name of ['pointercancel','lostpointercapture'])grip.addEventListener(name,e=>{if(drag?.id===e.pointerId)finish(true)});
+      function reset(){finish(true);ratio=undefined;layout();save()}
+      grip.addEventListener('dblclick',reset);
+      grip.addEventListener('keydown',e=>{
+        if(e.key==='Tab')return;
+        e.stopPropagation();
+        if(e.key==='Escape'){finish(true);return}
+        if(drag||e.altKey||e.ctrlKey||e.metaKey)return;
+        const step=e.shiftKey?48:12;
+        const delta={ArrowLeft:-step,ArrowRight:step,Home:-Infinity,End:Infinity}[e.key];
+        if(e.key==='Enter'){e.preventDefault();reset()}
+        if(typeof delta==='number'){e.preventDefault();layout(left.offsetWidth+delta);save()}
+      });
+      right.before(grip);
+      // The Streams heading shares both edges with search and the cards.
+      // Follow the actual content box, including compact padding and scrollbars.
+      header=line;
+      function align(){
+        const box=line.getBoundingClientRect();
+        if(!box.width)return;
+        frame.style.setProperty('--zc-list-left',(box.left-frame.getBoundingClientRect().left)+'px');
+        frame.style.setProperty('--zc-list-width',box.width+'px');
+      }
+      observer=new ResizeObserver(entries=>{
+        if(pair!==group||header!==line)return;
+        if(entries.some(e=>e.target===pair))layout();
+        align();
+      });
+      observer.observe(pair);observer.observe(line);layout();align();
+      return pair;
+    }
+    function intact(line,host){
+      return pair?pair.isConnected&&pair.parentNode===frame&&left.parentNode===pair&&left.contains(line)&&grip.parentNode===pair&&right.parentNode===pair&&host.parentNode===frame:
+        host.parentNode===line.parentNode&&!identify(line);
+    }
+    return {sync,clear,intact,isDivider:target=>target===grip};
+  })();
+  // Device presence stays in the inbox. No second login or socket.
+  // Zeph may return a last-seen timestamp without a live status.
+  const roster=(()=>{
+    let rows=[],owner='',socket,live=false,paused=false,seq=0,accepted=0,cutoff=0;
+    const changes=new Map();
+    let host,root,details,summary,strip,list,notice,manage,refresh,timer,anchor,attempted=false,socketId='';
+    const current=()=>localStorage.getItem('zeph_device_id')||'';
+    function reset(){
+      cutoff=accepted=++seq;
+      clearTimeout(timer);timer=undefined;attempted=false;
+      if(owner&&location.pathname!=='/login')emit('devices:\n');
+      socketId='';owner='';rows=[];changes.clear();socket=undefined;live=paused=false;
+      localName='';known=[];lastList='';
+      host?.remove();host=anchor=undefined;panes.clear();
+    }
+    function start(){
+      const id=current();
+      if((owner&&owner!==id)||(socketId&&socketId!==id))reset();
+      return ++seq;
+    }
+    function invalidate(){
+      paused=true;live=false;cutoff=++seq;changes.clear();
+      for(const r of rows)r.online=null;
+      render();
+    }
+    function connect(ws){
+      if((owner&&owner!==current())||(socketId&&socketId!==current()))reset();
+      if(socket&&socket!==ws)invalidate();
+      socket=ws;
+      const id=socketId=current();
+      ws.addEventListener('open',()=>{
+        if(socket!==ws||!id||id!==current()||!navigator.onLine)return;
+        if(paused)invalidate();
+        paused=false;live=true;render();
+      });
+      ws.addEventListener('close',()=>{if(socket===ws)invalidate()});
+    }
+    function event(ws,type,data){
+      if(socket!==ws||!socketId||socketId!==current()||!navigator.onLine)return;
+      if(paused&&type==='pong'){paused=false;live=true;render()}
+      if(!live||!data?.deviceId)return;
+      if(type!=='device.online'&&type!=='device.offline')return;
+      const id=data.deviceId;
+      if(typeof id!=='string'||(!changes.has(id)&&changes.size>=256))return;
+      const online=type==='device.online';
+      const row=rows.find(r=>r.id===id);
+      const previous=changes.get(id);
+      // Only an actual connection transition advances the local clock.
+      const wasOnline=row?.online??previous?.online;
+      const seen=online||wasOnline?Date.now():row?.seen||previous?.seen||0;
+      changes.set(id,{online,seen,seq:++seq});
+      if(row){row.online=online;row.seen=seen;render()}
+    }
+    function snapshot(devices,id,start){
+      if(!id||id!==current()||start<accepted||location.pathname==='/login'||!Array.isArray(devices))return;
+      const valid=devices.filter(d=>typeof d?.deviceId==='string'&&d.deviceId);
+      if(!valid.some(d=>d.deviceId===id)||new Set(valid.map(d=>d.deviceId)).size!==valid.length){
+        accepted=start;rows=[];changes.clear();known=[];localName='';emit('devices:\n');lastList='';render();return;
+      }
+      accepted=start;owner=id;
+      const prior=new Map(rows.map(r=>[r.id,r.seen]));
+      rows=valid.map(d=>{
+        const change=changes.get(d.deviceId);
+        const newer=change&&(change.seq>start||typeof d.isOnline!=='boolean');
+        if(change&&!newer)changes.delete(d.deviceId);
+        const online=newer?change.online:start>cutoff&&typeof d.isOnline==='boolean'?d.isOnline:null;
+        const stamp=typeof d.lastSeenAt==='string'&&/^\d{4}-\d\d-\d\dT/.test(d.lastSeenAt)?Date.parse(d.lastSeenAt):NaN;
+        const reported=stamp>0&&stamp<=Date.now()?stamp:0;
+        const kind=label(d.type);
+        const name=label(d.nickname);
+        return {id:d.deviceId,self:d.deviceId===id,name,kind,online,
+          seen:Math.max(reported,prior.get(d.deviceId)||0,change?.seen||0)};
+      }).sort((a,b)=>Number(b.self)-Number(a.self));
+      for(const [k,v] of changes)if(v.seq<=start&&!rows.some(r=>r.id===k))changes.delete(k);
+      localName=rows[0].name;
+      known=rows.filter(r=>!r.self&&r.kind&&r.name).map(r=>r.name);
+      publish();render();
+    }
+    function element(tag,cls,text){
+      const el=document.createElement(tag);
+      el.className=cls;el.textContent=text;return el;
+    }
+    function render(){
+      if(!host)return;
+      const now=Date.now();
+      const offline=!navigator.onLine||paused;
+      const compact=[],full=[],description=[];
+      let online=0,unknown=0;
+      const ordered=[...rows].sort((a,b)=>Number(b.self)-Number(a.self)||Number(b.online===true)-Number(a.online===true));
+      for(const r of ordered){
+        const up=offline?null:r.self&&live?true:r.online;
+        const kind=({android:'Android',ios:'iOS',web:'Web',windows:'Windows',chrome:'Chrome'})[r.kind.toLowerCase()]||r.kind;
+        const name=r.name||(r.self?'This PC':kind||'Device');
+        const phone=kind==='Android'||kind==='iOS';
+        // A backgrounded mobile app may still receive pushes.
+        const down=!phone&&up===false;
+        const state=up===true?'Online':down?'Offline':'Unknown';
+        if(up===true)online++;
+        if(state==='Unknown')unknown++;
+        const dot=element('span','dot '+(up===true?'online':down?'offline':phone?'mobile':'unknown'),'');
+        dot.setAttribute('aria-hidden','true');
+        const small=element('span','mini','');
+        small.append(dot,element('b','',r.self?'This PC':name),element('span','state',state));
+        const exact=up!==true&&r.seen&&r.seen<=now?'Last seen '+new Date(r.seen).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}):'';
+        small.title=name+' · '+state+(exact?' · '+exact:'');
+        if(compact.length<3)compact.push(small);
+        const entry=element('div',r.self?'entry self':'entry','');
+        const left=element('div','info','');
+        left.append(element('strong','',name));
+        const extra=[r.self&&name!=='This PC'?'This PC':!r.self&&kind!==name?kind:''];
+        if(extra.some(Boolean))left.append(element('small','',extra.filter(Boolean).join(' · ')));
+        const status=element('span',up===true?'status active':'status',state);
+        if(exact)status.title=exact;
+        status.prepend(dot.cloneNode(true));entry.append(left,status);full.push(entry);
+        description.push(name+(r.self?' (this PC)':'')+' '+state);
+      }
+      if(rows.length>3)compact.push(element('span','extra','+'+(rows.length-3)));
+      if(!rows.length)compact.push(element('span','empty',offline?'Disconnected':'Waiting for Zeph'));
+      const scroll=list.scrollTop;
+      strip.replaceChildren(...compact);list.replaceChildren(...full);
+      list.scrollTop=scroll;
+      root.querySelector('.count').textContent=!rows.length||offline?'':unknown===rows.length?'Status unknown':
+        online+' online'+(unknown?' · '+unknown+' unknown':'');
+      summary.setAttribute('aria-label',['Devices',...description].join(', '));
+      notice.textContent=offline?'Live status unavailable. Reconnect to Zeph to see updates.':
+        !rows.length?'Zeph hasn’t returned the device list yet.':!live?'Showing the latest device list. Waiting for live updates.':'';
+    }
+    // A warm launch can skip the list GET. Ask Zeph's own active device
+    // query once if needed, without reading the persistent cache or tokens.
+    async function refreshList(){
+      if(!host?.isConnected||location.pathname!=='/'||!current()||busy()||!navigator.onLine||refresh.disabled)return;
+      attempted=true;
+      const button=refresh,initial=accepted;
+      button.disabled=true;button.textContent='Refreshing…';
+      try{
+        let node=fiber(anchor);
+        const queryKey=['devices','all'];
+        for(let i=0;node&&i<100;i++,node=node.return){
+          const client=node.memoizedProps?.client;
+          if(typeof client?.getQueryState!=='function'||typeof client.refetchQueries!=='function'||!client.getQueryState(queryKey))continue;
+          await client.refetchQueries({queryKey,exact:true,type:'active'},{cancelRefetch:false});
+          break;
+        }
+      }catch{/* Keep the last known list when Zeph is unavailable. */}
+      finally{
+        if(refresh===button&&host?.isConnected){
+          button.disabled=false;button.textContent='Refresh';
+          if(accepted===initial)notice.textContent='Couldn’t refresh. Check Manage devices.';
+        }
+      }
+    }
+    function build(){
+      host=document.createElement('div');host.id='zc-devices';
+      root=host.attachShadow({mode:'open'});
+      root.innerHTML=`
+        <style>
+        :host{display:block;min-width:0;margin-top:9px;position:relative;z-index:12;container-type:inline-size;font:13px/1.35 "Segoe UI Variable Text","Segoe UI",sans-serif;color:hsl(var(--foreground));text-align:left}
+        :host(.wide){flex:none;margin:0;border-bottom:1px solid hsl(var(--border));background:hsl(var(--card))}
+        *{box-sizing:border-box}
+        details{background:hsl(var(--card));border-radius:6px}
+        summary,.entry,.status,.mini,.strip,a{display:flex;align-items:center;gap:7px;min-width:0}
+        summary{cursor:pointer;min-height:36px;padding:7px 10px;list-style:none;user-select:none;font-weight:600}
+        :host(.wide) summary{min-height:42px;padding-inline:var(--zc-list-left,20px) 20px}
+        summary:hover,a:hover{background:hsl(var(--surface-high))}
+        summary:focus-visible,a:focus-visible{outline:2px solid hsl(var(--primary));outline-offset:-2px}
+        svg,.dot,.status,.state{flex:none}
+        svg,a{color:hsl(var(--primary))}
+        .chevron{color:hsl(var(--muted-foreground))}
+        details[open] .chevron{transform:rotate(180deg)}
+        .count{font-size:12px;font-weight:500;color:hsl(var(--muted-foreground));flex:none}
+        .active{font-weight:600;color:var(--zc-online,#087357)}
+        .strip{flex:1;gap:16px;margin:0 10px}
+        .mini,.status{gap:6px;font-size:13px}
+        .mini+.mini{border-left:1px solid hsl(var(--border));padding-left:16px}
+        .state{font-size:12px;color:hsl(var(--muted-foreground));font-weight:400}
+        .online~.state{color:var(--zc-online,#087357)}
+        b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:550;unicode-bidi:isolate}
+        .panel{position:absolute;top:calc(100% + 3px);left:0;width:100%;max-height:60vh;overflow:auto;overscroll-behavior:contain;background:hsl(var(--card));border:1px solid hsl(var(--border));border-radius:8px;box-shadow:0 6px 22px #0003}
+        :host(.wide) .panel{left:var(--zc-list-left,20px);width:var(--zc-list-width,calc(100% - 40px))}
+        @container (max-width:760px){.state{display:none}}
+        @container (max-width:560px){
+          .count,.heading{display:none}
+          .strip{gap:7px;margin:0}
+          .mini,.status{font-size:12px;gap:4px}
+          .mini+.mini{padding-left:7px}
+          .mini:first-child{flex:none}
+        }
+        @container (max-width:300px){.icon{display:none}.mini:first-child{flex:0 1 auto}}
+        .dot{display:inline-grid;place-items:center;width:8px;height:8px;border-radius:50%;color:hsl(var(--muted-foreground))}
+        .online{background:var(--zc-online,#087357)}
+        .offline{border:1.5px solid currentColor}
+        .mobile{background:var(--zc-mobile,#c48b00)}
+        .status{max-width:60%;line-height:1.3}
+        .state{white-space:nowrap}
+        .unknown::before{content:'?'}
+        .unknown{font:700 12px/8px "Segoe UI",sans-serif}
+        .entry{justify-content:space-between;gap:14px;padding:7px 12px;border-top:1px solid hsl(var(--border))}
+        .list{max-height:min(43vh,340px);overflow:auto;overscroll-behavior:contain}
+        .self{background:hsl(var(--primary) / .085)}
+        .self small{font-weight:600;color:hsl(var(--primary))}
+        .info{min-width:0;overflow-wrap:anywhere}
+        strong{display:block;font-weight:600;unicode-bidi:isolate}
+        small,.note,.empty,.extra{color:hsl(var(--muted-foreground));font-size:12px;font-weight:400}
+        small{display:block;margin-top:2px}
+        .note{padding:8px 12px;border-top:1px solid hsl(var(--border))}
+        .note:empty{display:none}
+        footer{display:flex;justify-content:space-between;align-items:center;border-top:1px solid hsl(var(--border))}
+        a,button{font:inherit;border:0;background:none;padding:8px 12px;cursor:pointer;color:hsl(var(--primary));text-decoration:none;font-weight:600;border-radius:6px}
+        button:hover{background:hsl(var(--surface-high))}
+        button:focus-visible{outline:2px solid hsl(var(--primary));outline-offset:-3px}
+        button:disabled{color:hsl(var(--muted-foreground));cursor:default}
+        a:hover{text-decoration:underline}
+        @media(forced-colors:active){.mobile{border:2px solid CanvasText;forced-color-adjust:none;background:Canvas}.online{background:CanvasText;forced-color-adjust:none}summary:focus-visible,a:focus-visible{outline-color:Highlight}}
+        </style>
+        <details><summary><svg class="icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2M9 17v4m-4 0h7"/><rect x="15" y="10" width="7" height="11" rx="1.5"/></svg><span class="heading">Devices</span><span class="strip"></span><span class="count"></span><svg aria-hidden="true" class="chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m3 6 5 5 5-5"/></svg></summary>
+        <div class="panel"><div class="list"></div><div class="note"></div><footer><a href="/settings/devices">Manage devices<span aria-hidden="true">→</span></a><button type="button">Refresh</button></footer></div></details>`;
+      details=root.querySelector('details');summary=root.querySelector('summary');
+      strip=root.querySelector('.strip');list=root.querySelector('.list');notice=root.querySelector('.note');
+      refresh=root.querySelector('button');refresh.addEventListener('click',refreshList);
+      manage=root.querySelector('a');
+      manage.addEventListener('click',e=>{if(busy()||e.ctrlKey||e.shiftKey||e.metaKey)e.preventDefault()});
+      manage.addEventListener('auxclick',e=>e.preventDefault());
+      root.addEventListener('keydown',e=>{
+        if(e.key==='Escape'&&details.open){e.preventDefault();details.open=false;summary.focus()}
+        e.stopPropagation();
+      });
+      render();
+    }
+    function dismiss(e){
+      if(details?.open&&e.target!==host&&!panes.isDivider(e.target))details.open=false;
+    }
+    addEventListener('pointerdown',dismiss,true);
+    addEventListener('focusin',dismiss,true);
+    addEventListener('keydown',e=>{
+      if(details?.open&&panes.isDivider(e.target)&&e.key==='Escape'&&!e.defaultPrevented)details.open=false;
+    },true);
+    function sync(){
+      if(!document.documentElement)return;
+      if(location.pathname==='/login'||(owner&&owner!==current())||(socketId&&socketId!==current())){
+        if(owner||host||socket)reset();
+        return;
+      }
+      if(location.pathname!=='/'){
+        if(details)details.open=false;
+        host?.remove();panes.clear();return;
+      }
+      if(!rows.length&&!timer&&!attempted&&current()&&navigator.onLine&&!busy()){
+        timer=setTimeout(()=>{timer=undefined;if(!rows.length)refreshList()},2000);
+      }
+      if(host?.isConnected&&anchor?.isConnected&&panes.intact(anchor,host))return;
+      const line=document.querySelector('h1.font-display')?.parentElement;
+      if(!line?.classList.contains('justify-between')||!line.parentElement?.classList.contains('px-5')){
+        host?.remove();panes.clear();return;
+      }
+      if(!host)build();else if(!host.isConnected)render();
+      anchor=line;
+      details.open=false;
+      const pair=panes.sync(line);
+      host.classList.toggle('wide',!!pair);
+      if(pair)pair.before(host);else line.after(host);
+    }
+    addEventListener('offline',invalidate);
+    addEventListener('online',render);
+    addEventListener('storage',e=>{if(e.key==='zeph_device_id'||e.key===null)sync()});
+    return {sync,snapshot,connect,event,start,current};
+  })();
+  // The app already loads its device list. Observe only that response, without
+  // sending IDs, authentication or keys to the host.
+  if(typeof window.fetch==='function'){
+    const original=window.fetch;
+    window.fetch=function(...args){
+      const request=original.apply(this,args);
+      const url=typeof args[0]==='string'?args[0]:args[0]?.url;
+      const endpoint='https://api.zeph.to/v1/devices';
+      if(url===endpoint&&(args[1]?.method||args[0]?.method||'GET')==='GET'){
+        const id=roster.current(),start=roster.start();
+        request.then(res=>{
+          if(!res.ok||res.url!==endpoint)return;
+          return res.clone().json().then(json=>roster.snapshot(json?.data,id,start));
+        }).catch(()=>{});
+      }
+      return request;
+    };
+  }
+  const radio='[role="radiogroup"][aria-labelledby="compose-target-label"] button[role="radio"]';
+  function targets(sheet){
+    return Array.from(sheet.querySelectorAll(radio)).filter(b=>b.querySelector?.('span[aria-hidden="true"]'));
+  }
+  function targetName(b){return label(b.querySelector('span.truncate')?.textContent);}
+  function choose(sheet){
+    const buttons=targets(sheet);
+    if(buttons.length){known=buttons.map(targetName).filter(Boolean);publish();}
+    const wanted=options.remember==='1'?options.last:options.recipient;
+    const choices=buttons.filter(b=>targetName(b)===wanted);
+    if(wanted&&choices.length===1&&!choices[0].disabled){
+      if(choices[0].getAttribute('aria-checked')!=='true')choices[0].click();
+    }else{
+      const group=sheet.querySelector?.('[aria-labelledby="compose-target-label"]');
+      if(group&&!group.parentNode.querySelector('[data-zeph-unavailable]')){
+        const warning=document.createElement('p');
+        warning.dataset.zephUnavailable='1';warning.setAttribute('role',wanted?'alert':'status');
+        warning.textContent=wanted?'Preferred device unavailable. Check the destination before sending.':
+          'Where should these files go? Check the selected destination above.';
+        warning.style.cssText='font-size:13px;margin:0 0 8px;font-weight:500';
+        group.addEventListener('click',()=>warning.remove(),{once:true});
+        group.after(warning);
+      }
+    }
+  }
+  addEventListener('click',e=>{
+    if(!e.isTrusted||options.remember!=='1')return;
+    const b=e.target.closest?.(radio),sheet=b?.closest('[data-testid="compose-sheet"]');
+    if(!sheet)return;
+    const name=targets(sheet).includes(b)?targetName(b):'';
+    setTimeout(()=>{if(b.getAttribute('aria-checked')==='true')emit('chosen:'+name);},0);
+  },true);
+  // Zeph keys each feed row by its push ID. Only use a matching visible card
+  // for a fresh push, and stop if Zeph changes its renderer or action labels.
+  function fiber(el){
+    const key=Object.keys(el).find(k=>k.startsWith('__reactFiber$'));
+    return key&&el[key];
+  }
+  function cardKey(card){
+    let node=fiber(card);
+    for(let i=0;node&&i<5;i++,node=node.return)if(node.key!=null)return node.key;
+    return null;
+  }
+  // Reuse only decoded detail pictures when Zeph omits the feed thumbnail.
+  // Match both the transfer and file. Never use a filename as an identifier.
+  const cardSelector='[data-testid="push-card"][data-push-type="file"]';
+  const detailSelector='img.object-contain[alt][src]';
+  const fallback=new WeakMap();
+  function itemFor(el){
+    let node=fiber(el);
+    for(let i=0;node&&i<14;i++,node=node.return){
+      const item=node.memoizedProps?.item;
+      if(item?.pushId&&Array.isArray(item.files))return item;
+    }
+  }
+  function matchesFile(card,id,key){
+    const item=itemFor(card);
+    return cardKey(card)===id&&item?.pushId===id&&item.files.some(f=>f.fileKey===key);
+  }
+  function hasPicture(card){
+    const img=card.querySelector('button[data-list-item] img');
+    return img?.complete&&img.naturalWidth>0;
+  }
+  function drawPreview(img){
+    if(!img.complete||!img.naturalWidth||!img.naturalHeight||img.closest(cardSelector))return;
+    const item=itemFor(img),key=fiber(img)?.return?.key;
+    if(!key||!item?.files.some(f=>f.fileKey===key&&f.fileName===img.alt))return;
+    const cards=Array.from(document.querySelectorAll(cardSelector)).filter(c=>cardKey(c)===item.pushId);
+    if(cards.length!==1)return;
+    const card=cards[0],button=card.querySelector('button[data-list-item]');
+    const slot=button?.querySelector('div.mb-2');
+    if(!slot||button.querySelector('canvas')||hasPicture(card)||!matchesFile(card,item.pushId,key))return;
+    const canvas=document.createElement('canvas');
+    const ratio=Math.min(1,640/img.naturalWidth,480/img.naturalHeight);
+    canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio));
+    canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio));
+    const ctx=canvas.getContext('2d');
+    if(!ctx)return;
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    canvas.setAttribute('aria-hidden','true');
+    canvas.dataset.zcPicture='';
+    fallback.set(canvas,{id:item.pushId,key});
+    slot.prepend(canvas);
+  }
+  function refreshImages(){
+    const enabled=options.feedImages==='1'&&location.pathname==='/';
+    for(const canvas of document.querySelectorAll('canvas[data-zc-picture]')){
+      const card=canvas.closest(cardSelector),meta=fallback.get(canvas);
+      if(!enabled||!card||!meta||!matchesFile(card,meta.id,meta.key)||hasPicture(card))canvas.remove();
+    }
+    if(enabled)for(const img of document.querySelectorAll(detailSelector))drawPreview(img);
+  }
+  let imageFrame=0;
+  function queueImages(){
+    if(!imageFrame&&options.feedImages==='1'&&window.requestAnimationFrame)
+      imageFrame=window.requestAnimationFrame(()=>{imageFrame=0;refreshImages()});
+  }
+  addEventListener('load',e=>{if(e.target?.matches?.(detailSelector)||e.target?.closest?.(cardSelector))queueImages()},true);
+  function receive(data){
+    const files=Array.isArray(data.files)?data.files:[];
+    if(options.preview==='1'&&label(files[0]?.fileName))emit('preview:'+label(files[0].fileName));
+    if(options.auto!=='1'||!files.length||files.length>5||typeof data.pushId!=='string')return;
+    const until=Date.now()+12000;
+    const account=localStorage.getItem('zeph_device_id');
+    if(!account||account===data.senderDeviceId)return;
+    const attempt=()=>{
+      if(options.auto!=='1'||account!==localStorage.getItem('zeph_device_id'))return;
+      if(Date.now()>until){emit('auto-missed');return;}
+      if(inbox()){
+        const cards=Array.from(document.querySelectorAll('[data-testid="push-card"][data-push-type="file"]'))
+          .filter(card=>cardKey(card)===data.pushId);
+        if(cards.length===1){
+          const action=files.length===1?'Download':'Download All';
+          const buttons=Array.from(cards[0].querySelectorAll('button[type="button"]'))
+            .filter(b=>!b.hasAttribute('data-list-item')&&b.textContent.trim()===action);
+          if(buttons.length===1&&!buttons[0].disabled){
+            buttons[0].click();return;
+          }
+        }
+      }
+      setTimeout(attempt,250);
+    };
+    setTimeout(attempt,150);
+  }
+  function labelPicker(){
+    const sheet=document.querySelector('[data-testid="compose-sheet"]');
+    const picker=sheet?.querySelector('div[role="button"]:is([aria-label="Drag & drop or click to select"],[data-zc-picker])');
+    if(!picker)return;
+    const attached=options.highlight!=='0'&&sheet.querySelector('svg + div > p.truncate + p');
+    const next=attached?'Add more files':'Drag & drop or click to select';
+    if(picker.getAttribute('aria-label')!==next){
+      picker.toggleAttribute('data-zc-picker',!!attached);
+      picker.setAttribute('aria-label',next);
+    }
+  }
+  let completedSheet;
+  function activity(){
+    const sheet=document.querySelector('[data-testid="compose-sheet"]');
+    if(!sheet){completedSheet=undefined;return;}
+    labelPicker();
+    if(sheet!==completedSheet&&Array.from(sheet.querySelectorAll('.text-success')).some(el=>el.textContent.trim()==='Upload complete')){
+      completedSheet=sheet;if(options.complete==='1')emit('upload-done');
+    }
+  }
+  addEventListener('DOMContentLoaded',()=>{emit('prefs-ready');applyAppearance();},{once:true});
+
+  // Only decorate the file rows and add-file control in Zeph's own draft.
+  // Keep its attachments, file picker, recipient and submit controls intact.
+  const row='div:has(> svg + div > p.truncate + p):has(> button[aria-label])';
+  addEventListener('DOMContentLoaded', () => {
+    const sheet='[data-testid="compose-sheet"]';
+    // Zeph ships a zero radius and some unstyled controls. Keep full-bleed
+    // panes, round avatars and switches intact, independent of file highlights.
+    const appearance=document.createElement('style');
+    appearance.textContent=`
+      .zc-frame {display:flex;flex-direction:column;min-height:0}
+      .zc-frame > .zc-pair {flex:1 1 0%;min-height:0;height:auto}
+      .zc-pair > section.zc-stream {flex:0 0 var(--zc-width,380px);width:var(--zc-width,380px);min-width:0;border-right:none;container:zcstream / inline-size}
+      .zc-pair > section.zc-detail {flex:1 1 0%;min-width:0;container:zcdetail / inline-size}
+      .zc-detail > .mx-auto.flex.h-full.w-full.flex-col {max-width:none}
+      .zc-stream [data-testid="push-card"][data-push-type="link"] .flex > span.shrink-0.text-xs.font-medium {min-width:0;flex-shrink:1;overflow-wrap:anywhere}
+      .zc-detail .selectable-text,.zc-stream [data-testid="push-card"] p {overflow-wrap:anywhere}
+      .zc-detail :is(img,video) {max-width:100%}
+      .zc-stream [data-testid="push-card"] .flex:has(>button:not([data-list-item])) {flex-wrap:wrap}
+      .zc-pair .zc-grip {position:relative;width:10px;flex:none;cursor:col-resize;touch-action:none;user-select:none;outline:none}
+      .zc-grip::before,.zc-grip::after {position:absolute;content:"";left:50%;transform:translateX(-50%);background:hsl(var(--border))}
+      .zc-grip::before {top:0;bottom:0;width:1px}
+      .zc-grip::after {top:calc(50% - 20px);height:40px;width:4px;border-radius:3px;background:hsl(var(--muted-foreground))}
+      .zc-grip:is(:hover,:focus-visible)::before,.zc-drag .zc-grip::before {background:hsl(var(--primary));width:2px}
+      .zc-grip:is(:hover,:focus-visible)::after,.zc-drag .zc-grip::after {background:hsl(var(--primary));width:6px}
+      .zc-drag,.zc-drag * {cursor:col-resize;user-select:none}
+      .zc-stream > .px-5 {padding-inline:clamp(12px,calc(10cqi - 18px),20px)}
+      @container zcstream (max-width:355px) {
+        .zc-stream [data-testid="push-card"] .p-4 {padding:12px}
+        .zc-stream .scrollbar-hide {gap:3px}
+        .zc-stream button[aria-pressed] > span {padding-inline:7px}
+      }
+      @container zcdetail (max-width:430px) {
+        .zc-detail .px-6 {padding-inline:14px}
+        .zc-detail .flex:has(>p.truncate) {min-width:0}
+      }
+      @media (forced-colors:active) {
+        .zc-grip::before,.zc-grip::after {background:CanvasText;forced-color-adjust:none}
+        .zc-grip:focus-visible {outline:2px solid Highlight;outline-offset:-2px}
+      }
+      html:root {--radius:8px;--zc-control:calc(var(--radius) - 2px)}
+      :is([data-testid="push-card"],[data-testid="compose-sheet"],[role="dialog"],[role="menu"],[role="listbox"],[role="alertdialog"],dialog) {border-radius:var(--radius)}
+      :is(button.press-scale,button.w-full.justify-center,button.bg-primary,button.bg-secondary,button[aria-current],button[role="radio"],button[role="tab"],[role="menuitem"],[role="option"],input:not([type]),input:is([type="text"],[type="search"],[type="email"],[type="password"]),textarea,select,${sheet} button,${sheet} [role="button"],${sheet} ${row}):not(.rounded-full,[role="switch"],[data-list-item]) {border-radius:var(--zc-control)}
+      div.bg-surface-high:has(> input[data-shortcut="search"]),
+      div.flex.items-center.justify-center:is(.h-8.w-8,.h-9.w-9,.h-10.w-10):not(.rounded-full):has(> svg:only-child) {border-radius:var(--zc-control)}
+      [data-testid="push-card"] > button[data-list-item] {border-radius:inherit}
+      html:not(.zc-feed-images) ${cardSelector} button[data-list-item] :is(img,canvas[data-zc-picture]),
+      html:not(.zc-feed-images) ${cardSelector} button[data-list-item] div.overflow-hidden:has(> img:only-child) {display:none}
+      html.zc-feed-images ${cardSelector} button[data-list-item] :is(img,canvas[data-zc-picture]) {
+        display:block;width:100%;height:auto;max-height:240px;object-fit:contain;
+        background:hsl(var(--surface-low));border-radius:var(--zc-control)
+      }
+      html.zc-feed-images ${cardSelector} button[data-list-item] canvas[data-zc-picture] {
+        margin-bottom:6px;pointer-events:none
+      }
+      html.zc-feed-images ${cardSelector} button[data-list-item]:has(canvas[data-zc-picture]) img {
+        position:absolute;opacity:0;pointer-events:none;width:1px;height:1px
+      }
+      @media (forced-colors:none) {
+        html:root {
+          color-scheme:light;--background:220 43% 97%;--foreground:215 45% 15%;--card:0 0% 100%;--card-foreground:var(--foreground);
+          --surface:var(--background);--surface-low:212 45% 94%;--surface-high:214 56% 91%;--surface-highest:215 88% 88%;
+          --popover:var(--card);--popover-foreground:var(--foreground);--muted-foreground:215 20% 39%;
+          --border:214 28% 82%;--primary:215 81% 43%;--primary-foreground:0 0% 100%;--ring:var(--primary);
+        }
+        html:root.dark {
+          color-scheme:dark;--zc-online:#63dbac;--zc-mobile:#ffcf42;--background:220 21% 11%;--foreground:219 78% 96%;--card:215 21% 16%;--surface-low:219 28% 10%;
+          --surface-high:214 21% 21%;--surface-highest:215 49% 26%;--muted-foreground:215 25% 76%;
+          --border:217 21% 30%;--primary:213 100% 76%;--primary-foreground:219 28% 10%;
+        }
+      }
+    `;
+    document.head?.appendChild(appearance);
+    const file=sheet+' '+row;
+    const more=sheet+':has(svg + div > p.truncate + p) div[role="button"][data-zc-picker]';
+    const style=document.createElement('style');
+    style.textContent=`
+      ${file} {background:#e2f6ec;color:#114933;box-shadow:inset 0 0 0 1px #84c7a5;padding:12px 14px}
+      ${file} > svg {color:#087149;width:21px;height:21px}
+      ${file} > div > p.truncate {color:#103e2d;font-size:15px;line-height:21px;font-weight:600}
+      ${file} > div > p.truncate + p {color:#305948;font-size:13px;line-height:20px}
+      ${file} > div > p.truncate + p::after {content:"✓ Attached";margin-left:14px;color:#06613b;font-weight:600;white-space:nowrap}
+      ${file} > button {color:#24563f}
+      ${file} > button:hover {color:#9c2222}
+      ${more} {flex-direction:row;justify-content:center;padding:12px 8px;background:#f2f7ff;border:1px dashed #719cda;color:#164e9e}
+      ${more}:hover {background:#e3efff;border-color:#175ab2}
+      ${more} > svg {color:#175ab2;width:21px;height:21px}
+      ${more} > div > p:first-child {font-size:0;line-height:0}
+      ${more} > div > p:first-child::after {content:"Add more files";font-size:14px;line-height:20px;font-weight:600}
+      ${more} > div > p + p {color:#395579;margin-top:2px}
+      html.dark ${file} {background:#163a33;color:#d6f7eb;box-shadow:inset 0 0 0 1px #347360}
+      html.dark ${file} > div > p.truncate {color:#edfff9}
+      html.dark ${file} > div > p.truncate + p {color:#b7decf}
+      html.dark ${file} > svg,html.dark ${file} > button,html.dark ${file} > div > p.truncate + p::after {color:#63dbac}
+      html.dark ${file} > button:hover {color:#ff979c}
+      html.dark ${more} {background:#202731;border-color:#5582bc;color:#aed1fc}
+      html.dark ${more}:hover {background:#213c61;border-color:#87bdff}
+      html.dark ${more} > svg {color:#87bdff}
+      html.dark ${more} > div > p + p {color:#b2bfd1}
+      @media (forced-colors:active) { ${file} {outline:1px solid CanvasText} }
+    `;
+    document.head?.appendChild(style);highlightStyle=style;applyAppearance();
+  }, {once:true});
+  // Equivalent to dropping a file onto the inbox. Zeph owns the draft and Send button.
+  let batch, confirmed;
+  function matches(sheet, names) {
+    const rows = Array.from(sheet.querySelectorAll(row+' > div > p.truncate'), p=>p.textContent);
+    return names.every(name=>{
+      const i=rows.indexOf(name);
+      if (i<0) return false;
+      rows.splice(i,1);
+      return true;
+    });
+  }
+  const reset = () => { if (batch) clearTimeout(batch.timer); batch = undefined; };
+  window.chrome.webview.addEventListener('sharedbufferreceived', async e => {
+    const part = e.additionalData;
+    const buffer = e.getBuffer();
+    const reply = name => emit(name+':'+part.id);
+    try {
+      if (!(Date.now()<part.expires)) throw Error();
+      if (!inbox() || busy()) {reset();return reply('occupied');}
+      if (part.seq===0) {
+        reset();
+        batch={id:part.id,seq:0,files:[],parts:[],offset:0};
+      }
+      if (!batch || part.id!==batch.id || part.seq!==batch.seq ||
+          part.index!==batch.files.length || part.count>5 || part.count<1 ||
+          part.offset!==batch.offset || part.length>buffer.byteLength ||
+          part.length+part.offset>part.size) throw Error();
+      clearTimeout(batch.timer);
+      batch.timer=setTimeout(reset,19000);
+      batch.parts.push(new Blob([buffer.slice(0,part.length)]));
+      batch.seq++;batch.offset+=part.length;
+      if (batch.offset===part.size) {
+        const type=({'png':'image/png','jpg':'image/jpeg','jpeg':'image/jpeg','pdf':'application/pdf','txt':'text/plain','gif':'image/gif','webp':'image/webp','mp4':'video/mp4','zip':'application/zip','csv':'text/csv'})[part.name.split('.').pop().toLowerCase()] || 'application/octet-stream';
+        batch.files.push(new File(batch.parts,part.name,{type}));
+        batch.parts=[];batch.offset=0;
+      }
+      if (batch.files.length<part.count) return emit('chunk:'+part.id+':'+part.seq);
+      const files=batch.files;reset();
+      const dt=new DataTransfer();
+      for (const file of files) dt.items.add(file);
+      if (!(Date.now()<part.expires)) throw Error();
+      window.dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}));
+      const names=files.map(f=>f.name);
+      for (let i=0;i<40;i++) {
+        const sheet=document.querySelector('[data-testid="compose-sheet"]');
+        if (sheet && matches(sheet,names)) {
+          confirmed={sheet,names};
+          choose(sheet);
+          reply('staged');
+          status();
+          return;
+        }
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }
+      reply('file-error');
+    } catch {reset();reply('file-error');}
+    finally {window.chrome.webview.releaseBuffer(buffer);}
+  });
+  // Encrypted toasts omit the attachment count. Observe the same incoming
+  // event as the Zeph inbox. This creates no new socket.
+  const received = new Set();
+  const expectedToasts = [];
+  if (window.WebSocket) {
+    window.WebSocket = class extends window.WebSocket {
+      constructor(...args) {
+        super(...args);
+        const zephSocket=this.url?.startsWith('wss://ws.zeph.to/');
+        if(zephSocket)roster.connect(this);
+        this.addEventListener('message', event => {
+          if ((event.origin !== 'wss://ws.zeph.to' && !(zephSocket&&event.origin==='')) || typeof event.data !== 'string'
+              || !/push\.new|device\.(?:online|offline)|pong/.test(event.data)) return;
+          try {
+            const {type, data} = JSON.parse(event.data);
+            if(type!=='push.new'){roster.event(this,type,data);return}
+            if (data?.type !== 'file' || !data.pushId ||
+                !data.senderDeviceId || data.senderDeviceId === localStorage.getItem('zeph_device_id')) return;
+            if (data.isEncrypted || !data.title) {
+              if (expectedToasts.length >= 64) expectedToasts.shift();
+              expectedToasts.push(Date.now()+5000);
+            }
+            if (received.has(data.pushId)) return;
+            received.add(data.pushId);
+            receive(data);
+            if (received.size > 256) received.delete(received.values().next().value);
+            const count = Array.isArray(data.files) ? data.files.length : 0;
+            emit('files:'+(count >= 1 && count <= 5 ? count : 1));
+          } catch { /* The normal Zeph notification remains the fallback. */ }
+        });
+      }
+    };
+  }
+  const seen = new WeakSet();
+  const selector = '[data-sonner-toaster] [data-sonner-toast]';
+  const observer = new MutationObserver(() => {
+    status();activity();queueImages();
+    for (const item of document.querySelectorAll(selector)) {
+      if (seen.has(item)) continue;
+      const title = item.querySelector('[data-title]')?.textContent;
+      if (!title || item.querySelector('button[data-button]')?.textContent !== 'Open') continue;
+      seen.add(item);
+      if (title === 'New File received') {
+        while (expectedToasts.length && expectedToasts[0]<Date.now()) expectedToasts.shift();
+        if (expectedToasts.length) { expectedToasts.shift(); continue; }
+      }
+      if (/^New (File|Text|Link|Clipboard|Push|Hook|Webhook|Agent) received$/.test(title))
+        emit(title === 'New File received' ? 'file' : 'push');
+    }
+  });
+  observer.observe(document, {childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:['disabled','aria-disabled']});
+  let last,occupied=false;
+  function status() {
+    roster.sync();
+    const open=!!busy();
+    if(open!==occupied){occupied=open;emit(open?'draft-open':'draft-closed');}
+    let state = !navigator.onLine ? 'offline' :
+      location.pathname === '/login' ? 'login' :
+      inbox() ? (open ? 'occupied-ui' : 'ready') : 'page';
+    if (confirmed) {
+      const {sheet,names}=confirmed;
+      if (state!=='occupied-ui'||sheet!==document.querySelector('[data-testid="compose-sheet"]')||!matches(sheet,names)) {
+        confirmed=undefined;
+      } else if (Array.from(sheet.querySelectorAll('button')).some(b=>
+          b.textContent.trim()==='Send'&&!b.disabled&&b.getAttribute?.('aria-disabled')!=='true')) {
+        state='attached:'+names.length;
+      }
+    }
+    if (last !== state) { last = state; if(state==='login'){known=[];localName='';lastList='';} emit(state); }
+  }
+  addEventListener('online', status);
+  addEventListener('offline', status);
+  addEventListener('DOMContentLoaded', status, {once:true});
+})();

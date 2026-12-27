@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+ xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+ xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+ xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+ xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+ xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+ IgnorableNamespaces="uap desktop4 desktop5 com rescap">
+ <Identity Name="ThePick.ZephCompanion.Menu" Publisher="CN=Zeph Companion, OID.2.25.311729368913984317654407730594956997722=1" Version="1.0.1.0" ProcessorArchitecture="x64"/>
+ <Properties>
+  <DisplayName>Zeph Companion Menu</DisplayName>
+  <PublisherDisplayName>Zeph Companion</PublisherDisplayName>
+  <Logo>Logo.png</Logo>
+ </Properties>
+ <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0"/></Dependencies>
+ <Resources><Resource Language="en-us"/></Resources>
+ <Applications>
+  <Application Id="Menu" Executable="Menu.exe" EntryPoint="Windows.FullTrustApplication">
+   <uap:VisualElements DisplayName="Zeph Companion Menu" Description="Send to Zeph in File Explorer" BackgroundColor="transparent" Square150x150Logo="Logo.png" Square44x44Logo="Logo.png" AppListEntry="none"/>
+   <Extensions>
+    <com:Extension Category="windows.comServer">
+     <com:ComServer>
+      <com:SurrogateServer DisplayName="Zeph Companion Menu">
+       <com:Class Id="886b4ac3-a5db-4ef2-b2dc-319777dc46db" Path="ZephMenu.dll" ThreadingModel="STA"/>
+      </com:SurrogateServer>
+     </com:ComServer>
+    </com:Extension>
+    <desktop4:Extension Category="windows.fileExplorerContextMenus">
+     <desktop4:FileExplorerContextMenus>
+      <desktop5:ItemType Type="*">
+       <desktop5:Verb Id="ZephCompanionSend" Clsid="886b4ac3-a5db-4ef2-b2dc-319777dc46db"/>
+      </desktop5:ItemType>
+     </desktop4:FileExplorerContextMenus>
+    </desktop4:Extension>
+   </Extensions>
+  </Application>
+ </Applications>
+ <Capabilities><rescap:Capability Name="runFullTrust"/></Capabilities>
+</Package>

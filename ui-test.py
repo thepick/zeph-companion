@@ -1,0 +1,180 @@
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+with sync_playwright() as pw:
+ b=pw.chromium.launch(executable_path=r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe',headless=True)
+ page=b.new_page(viewport={"width":940,"height":705})
+ errors=[]
+ page.on("pageerror", lambda error: errors.append(str(error)))
+ page.add_init_script("""let s={dark:'0',version:'2026.12.27.1820',online:'1',status:'Connected',device:'Home PC',devices:['Android Phone','Office PC'],screens:2,folder:'C:\\\\Users\\\\Example\\\\Downloads',start:'1',close:'1',front:'1',open:'0',menu:'1',theme:'0',alerts:'1',preview:'0',seconds:'5',badge:'1',disconnect:'1',rename:'1',feedImages:'1',auto:'0',highlight:'1',complete:'1',recipient:''};
+ window.chrome.webview={addEventListener(k,fn){this.fn=fn},postMessage(m){let [mode,k,v]=m.split(':');if(mode==='set'){s[k]=v;if(k==='theme')s.dark=v==='2'?'1':'0';s.saved=true}this.fn({data:{...s}})}}""")
+ page.goto(Path('settings.html').resolve().as_uri())
+ for w,h in [(940,705),(640,510),(520,460)]:
+  page.set_viewport_size({'width':w,'height':h})
+  for i in range(4):
+   page.locator('nav button').nth(i).click()
+   assert page.locator('h1').text_content()==page.locator('nav button').nth(i).text_content()
+   assert page.evaluate("document.querySelector('main').scrollWidth<=document.querySelector('main').clientWidth")
+   page.mouse.move(w-10,5)
+   page.wait_for_timeout(180)
+   if w==940 or i==2:page.screenshot(path=f'ui-{w}-{i}.png')
+   if i==0:
+    page.locator('#start').uncheck()
+    assert page.locator('#open').is_disabled()
+    page.locator('#start').check()
+   if i==2:
+    assert page.locator('#feedImages').is_checked() and not page.locator('#auto').is_checked()
+    page.locator('#feedImages').focus()
+    page.keyboard.press('Space')
+    assert not page.locator('#feedImages').is_checked()
+    assert page.evaluate("document.activeElement.id==='feedImages'")
+    page.locator('#auto').check()
+    page.locator('nav button').first.click()
+    page.locator('nav button').nth(2).click()
+    assert not page.locator('#feedImages').is_checked() and page.locator('#auto').is_checked()
+    page.locator('#auto').uncheck()
+    page.locator('#feedImages').check()
+    page.locator('#recipient').select_option('Android Phone')
+    page.locator('#remember').check()
+    assert page.locator('#recipient').is_disabled()
+    page.locator('#remember').uncheck()
+    page.locator('#complete').focus()
+    y=page.locator('main').evaluate('e=>e.scrollTop')
+    page.keyboard.press('Space')
+    assert page.evaluate("document.activeElement.id==='complete'")
+    assert page.locator('main').evaluate('e=>e.scrollTop')==y
+    assert page.locator('#recipient').input_value()=='Android Phone'
+   if i==1:
+    page.locator('#alerts').uncheck()
+    assert page.locator('#seconds').is_disabled() and page.locator('#badge').is_enabled()
+    page.locator('#alerts').check()
+  page.locator('nav button').first.click()
+  page.locator('#theme').select_option('2')
+  page.wait_for_timeout(190)
+  if w==940:page.screenshot(path='ui-dark.png')
+  page.locator('#theme').select_option('1')
+ assert not errors,errors
+ print('Sections, widths, dependencies, themes and recipient passed')
+ # Exercise the actual stylesheet injection against a local inbox fixture only.
+ page=b.new_page()
+ page.on('pageerror',lambda e:errors.append(str(e)))
+ page.route('**/*',lambda r:r.fulfill(content_type='text/html',body='''<!doctype html>
+ <style>:root{--radius:0rem}.rounded-full{border-radius:9999px}</style>
+ <div id="search" class="bg-surface-high"><input data-shortcut="search"></div>
+ <div id="icon" class="flex items-center justify-center h-8 w-8"><svg></svg></div>
+ <article data-testid="push-card"><button data-list-item>File</button></article>
+ <button class="press-scale" data-shortcut="new">New</button>
+ <div data-testid="compose-sheet"><textarea>Draft</textarea>
+ <button class="rounded-full">Photo</button><button role="switch">Switch</button>
+ <div role="button">Select file</div><button disabled>Send</button></div>'''))
+ page.add_init_script('window.chrome.webview={addEventListener(k,f){this[k]=f},postMessage(){}};'+Path('watch.js').read_text(encoding='utf8'))
+ page.goto('https://app.zeph.to/')
+ page.focus('textarea')
+ for mode in ('0','1'):
+  page.evaluate('m=>chrome.webview.message({data:{zephPrefs:"1",highlight:m,dark:m}})',mode)
+  assert page.evaluate('''()=>Array.from(document.querySelectorAll('article,button,textarea,[data-testid="compose-sheet"],[role="button"]'),el=>getComputedStyle(el).borderRadius)''')==['8px','8px','6px','8px','6px','9999px','0px','6px','6px']
+  assert page.evaluate("getComputedStyle(document.documentElement).colorScheme")==('dark' if mode=='1' else 'light')
+  for target in ('#search','#icon'):assert page.locator(target).evaluate("e=>getComputedStyle(e).borderRadius")=='6px'
+  assert page.evaluate("document.activeElement.value==='Draft'&&document.querySelector('button[disabled]').disabled")
+ assert not errors,errors
+ print('Inbox controls, panel corners, circles, draft focus and disabled state passed')
+ # Check that the file-picker action and its accessible name change together.
+ page.evaluate("""()=>{
+   const d=document.querySelector('[data-testid="compose-sheet"]');
+   const more=d.querySelector('div[role="button"]');
+   more.setAttribute('aria-label','Drag & drop or click to select');
+   more.innerHTML='<div><p>Drag &amp; drop or click to select</p><p>Limit</p></div>';
+   d.insertAdjacentHTML('afterbegin','<div id="attachment"><svg></svg><div><p class="truncate">test.txt</p><p>64 B</p></div><button aria-label="Remove"></button></div>');
+ }""")
+ picker=page.locator('div[role="button"]')
+ assert picker.get_attribute('aria-label')=='Add more files'
+ assert 'Add more files' in picker.evaluate("e=>getComputedStyle(e.querySelector('p'),'::after').content")
+ page.evaluate("chrome.webview.message({data:{zephPrefs:'1',highlight:'0'}})")
+ assert picker.get_attribute('aria-label')=='Drag & drop or click to select'
+ page.evaluate("chrome.webview.message({data:{zephPrefs:'1',highlight:'1'}})")
+ assert picker.get_attribute('aria-label')=='Add more files'
+ page.locator('#attachment').evaluate('e=>e.remove()')
+ assert picker.get_attribute('aria-label')=='Drag & drop or click to select'
+ assert page.evaluate("document.activeElement.value==='Draft'")
+ print('File picker visible and accessible prompts agree, including after removal')
+ # Synthetic feed and detail pictures. All requests stay inside this fixture.
+ page.set_viewport_size({'width':410,'height':780})
+ page.evaluate("""()=>{
+   document.body.innerHTML='<main></main><aside></aside>';
+   document.head.insertAdjacentHTML('beforeend','<style>body{font:14px Segoe UI;background:hsl(var(--background));color:hsl(var(--foreground));margin:16px}article{background:hsl(var(--surface-high));margin-bottom:10px;padding:12px}button{padding:0;color:inherit;font:inherit;background:none;border:none;text-align:left}button[data-list-item]{display:block;width:100%}button:not([data-list-item]){margin-top:5px;color:hsl(var(--primary))}p{margin:8px 0}aside{position:absolute;left:-10000px}.object-cover{max-height:128px;object-fit:cover}</style>');
+   window.events=[];
+   addEventListener('click',()=>events.push('click'));
+   chrome.webview.postMessage=m=>events.push(m);
+   window.prefs=v=>chrome.webview.message({data:{zephPrefs:'1',dark:'1',feedImages:v,auto:'0',preview:'0'}});
+   prefs('1');
+   window.picture=(w,h)=>{
+     const c=document.createElement('canvas'); c.width=w;c.height=h;
+     const g=c.getContext('2d');g.fillStyle='#e7f4ff';g.fillRect(0,0,w,h);
+     g.fillStyle='#1560ae';g.fillRect(0,0,w,36);g.fillRect(0,h-36,w,36);
+     g.fillStyle='#24715b';g.beginPath();g.arc(w/2,h/2,Math.min(w,h)/4,0,Math.PI*2);g.fill();
+     return c.toDataURL();
+   };
+   window.card=(id,file)=>{
+     const c=document.createElement('article');
+     c.id=id;c.dataset.testid='push-card';c.dataset.pushType='file';
+     c.innerHTML='<button data-list-item><strong>File</strong><div class="mb-2"><p>Sample.png</p></div></button><button>Download</button>';
+     c.__reactFiber$test={return:{key:id,memoizedProps:{item:{pushId:id,files:[{fileKey:file,fileName:'Sample.png'}]}}}};
+     document.querySelector('main').append(c);
+   };
+   window.nativePic=id=>{
+     const box=document.createElement('div');
+     box.className='overflow-hidden';box.innerHTML='<img alt="Sample.png" class="object-cover" loading="lazy">';
+     box.firstChild.src=picture(340,710);document.querySelector('#'+id+' .mb-2').prepend(box);
+   };
+   window.detail=(id,file)=>{
+     const i=new Image();i.className='object-contain';i.alt='Sample.png';
+     i.src=picture(900,480);
+     i.__reactFiber$test={return:{key:file,return:{memoizedProps:{item:{pushId:id,files:[{fileKey:file,fileName:i.alt}]}}}}};
+     document.querySelector('aside').replaceChildren(i);
+   };
+   card('portrait','A');nativePic('portrait');
+   card('landscape','B');detail('landscape','B');
+   card('unrelated','C');
+ }""")
+ page.wait_for_selector('#landscape canvas',timeout=3500)
+ page.wait_for_function("document.querySelector('#portrait img').naturalWidth===340")
+ assert page.evaluate("getComputedStyle(document.querySelector('#portrait img')).objectFit==='contain'")
+ assert page.locator('#portrait img').bounding_box()['height']<=240
+ assert page.locator('canvas').count()==1
+ assert page.evaluate("document.querySelector('canvas').getContext('2d').getImageData(320,170,1,1).data[1]===113")
+ page.screenshot(path='feed-sample.png')
+ page.evaluate("prefs('0')")
+ assert not page.locator('#portrait img').is_visible() and page.locator('canvas').count()==0
+ assert page.locator('#portrait p').is_visible() and page.locator('#landscape button').last.is_enabled()
+ page.evaluate("prefs('1')")
+ page.wait_for_selector('#landscape canvas',timeout=3000)
+ page.evaluate("""()=>{
+   document.querySelector('aside').replaceChildren();
+   const pending=document.createElement('img');
+   document.querySelector('#landscape .mb-2').prepend(pending);
+   prefs('1');
+ }""")
+ assert page.locator('#landscape canvas').count()==1
+ page.evaluate("""()=>new Promise(resolve=>{
+   const img=document.querySelector('#landscape img');
+   img.addEventListener('error',()=>{img.remove();prefs('1');resolve(true)},{once:true});
+   img.src='data:image/png;base64,AAAA';
+ })""")
+ assert page.locator('#landscape canvas').count()==1
+ page.evaluate("nativePic('landscape')")
+ page.wait_for_function("!document.querySelector('canvas')",timeout=3000)
+ page.evaluate("detail('unrelated','wrong')")
+ page.wait_for_function("document.querySelector('aside img').naturalWidth===900")
+ page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+ assert not page.locator('canvas').count()
+ page.evaluate("detail('unrelated','C')")
+ page.wait_for_selector('#unrelated canvas',timeout=3000)
+ page.evaluate("document.querySelector('#unrelated').__reactFiber$test.return.memoizedProps.item.pushId='other';prefs('1')")
+ assert not page.locator('canvas').count()
+ page.evaluate("document.querySelector('#unrelated').__reactFiber$test.return.memoizedProps.item.pushId='unrelated';prefs('1')")
+ assert page.locator('#unrelated canvas').count()==1
+ page.evaluate("document.querySelector('#unrelated').__reactFiber$test.return.key='reused';document.querySelector('#unrelated p').textContent='New file'")
+ page.wait_for_function("!document.querySelector('canvas')",timeout=3000)
+ assert page.evaluate("events.every(s=>['draft-closed','page','ready'].includes(s))"),page.evaluate('events')
+ assert not errors,errors
+ print('Incoming pictures, no cropping, switch, matching, replacement, stale keys and no clicks passed')
+ b.close()

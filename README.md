@@ -1,0 +1,102 @@
+# Zeph Companion Desktop
+
+[Download the latest Windows installer](https://github.com/thepick/zeph-companion/releases/latest) · [Build from source](BUILD.md)
+
+Zeph Companion is an independent Windows tray app for [Zeph](https://app.zeph.to/). Right-click files to prepare a transfer, see incoming file counts near the clock and download files automatically if you choose. You review the destination and press **Send** yourself.
+
+The app opens the live Zeph website in Microsoft WebView2. Each person signs in with their own account. Zeph Companion is not affiliated with Zeph.
+
+**First install or upgrade from an older local build?** Download just the dated **.exe** under Assets and run it once on each PC. Future desktop releases install automatically by default. Windows publisher signing is pending. Follow your organization's policy on unsigned software.
+
+## Install
+
+1. Run **Zeph-Companion-Setup-YYYY-MM-DD_HH-MM.exe** on x64 Windows 10 or 11. Leave **Desktop app only** selected, or choose **Desktop app + Firefox / Zen add-on**. Keep **Start with Windows** checked to start in the tray at Windows sign-in. Select **Install and open**.
+2. If you chose an add-on, approve it in the selected browser and pin the toolbar icon. Sign in to Zeph only in the desktop window. Keep the language set to English for incoming alerts. The title changes to **Inbox open** when the app recognizes the inbox.
+3. Select **Zeph > Test notification**. This checks Windows notifications without sending a file. Close the window. Click the Zeph icon near the clock to bring it back. Look under the hidden-icons arrow if necessary.
+
+The desktop app installs for your Windows account. It uses Microsoft’s [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download). If it’s missing, use the Microsoft Evergreen Runtime installer or contact IT.
+
+**Windows 11 menu**. Choose **No** at the optional menu prompt to keep **Send to Zeph** under **Show more options**. The main-menu package is an unsigned test build. Use it only on your own test PC. It needs administrator approval with the same account and can affect other users. You can rerun setup later to change this choice.
+
+## Send files from Windows
+
+1. On the Desktop or in File Explorer, select **one to five files**. Right-click and choose **Send to Zeph**. If you skipped the Windows 11 package or Windows blocked it, choose **Show more options** first.
+2. Zeph opens a draft with the selected files already attached. Look for the green **✓ Attached** rows above **Add more files**. The window title confirms when the selected files are present and **Send** is available. Check the destination, which may default to **All Devices**, then click **Send**. Press Escape to cancel.
+
+Selecting the menu command makes the chosen files available to the Zeph web app, just like dragging them into the inbox. It leaves the originals in place. If you already have a draft open, finish or close it first. If Zeph has signed out, sign in and select the files again.
+
+## Update
+
+The installer name shows the build date and 24-hour time in Bangkok. Windows Properties and Installed apps show the same stamp as **YYYY.MM.DD.HHMM**.
+
+Open **Settings > Advanced > Updates** to check the installed version, use **Check for updates** or turn off **Automatic updates**. With automatic updates off, a manual check only reports whether a release is available.
+
+With updates on, the app checks GitHub shortly after startup and then daily while running. It retries an unsuccessful check after an hour. It verifies the release signature and installer SHA-256 before starting a newer build. It waits for the tray, closed Settings, no detected draft or dialog, and no active download. Finish uploads before minimizing. A small panel shows progress and confirms the installed version. The app returns to the tray and keeps your local profile and settings. Zeph controls session renewal.
+
+Only published stable desktop releases trigger updates. The updater leaves your installed Firefox / Zen add-on and optional Windows 11 menu package alone. Run setup manually if you want to repair the installation or change the menu integration. Finish open drafts and transfers first.
+
+Update checks use a separate HTTPS connection to GitHub. GitHub receives ordinary web request details including your IP address. Companion sends no Zeph cookies, account details, filenames or message contents with these requests. No GitHub account is needed. The signature on the update metadata is independent of Windows publisher signing.
+
+## Uninstall
+
+Use **Settings > Apps > Zeph Companion Desktop > Uninstall** or select the same entry in Revo. Confirm once. This erases the desktop sign-in, local keys, cache, startup command, app shortcut, Explorer integration, browser helper registration, matching tray setting and installed files. Keep another approved Zeph device available for future sign-in. The removal helper uses Windows PowerShell to delete its temporary copy.
+
+The optional extension is a separate installation. Remove it from **Extensions** in Zen or Firefox if you no longer use it. The uninstaller leaves your online account, downloads, original installer, shared WebView2 runtime and unrelated files alone. Windows and browser history can remain.
+
+## Devices
+
+The **Devices** strip shows this PC first, followed by your other devices. A green dot means Zeph reports a live connection. A hollow circle means a desktop or browser is **Offline**. Android and iOS devices without a live connection show a yellow dot and **Unknown** because push delivery may still work. A question mark means the desktop’s status is unknown. Hover over a device to see its last known activity time when available. Select the strip for full device names, **Refresh** and **Manage devices**. Press Esc or click outside to close the list.
+
+Drag the vertical divider between **Streams** and the preview to adjust their widths. The Devices dropdown follows the width of the search field and stream cards. The app remembers the split on this PC. You can also focus the divider with Tab and use the arrow keys. Double-click it or press Enter to restore the default. Narrow windows use Zeph’s single-pane layout.
+
+The panel uses Zeph’s device list and connection updates. **Unknown** means live status is unavailable. A phone can still receive push notifications while the app is in the background. The panel uses your existing desktop session.
+
+## Settings
+
+Right-click the tray icon and choose **Settings**, or use **Settings** in the Zeph window. Changes save on this PC.
+
+- **General** controls Windows startup, the initial window, closing to the tray, Explorer sharing, bringing drafts forward and the light or dark theme. **Manage in Zeph** opens Zeph’s own device settings.
+- **Notifications** controls sound, full-screen alerts, filename previews, the tray count, disconnect warnings, screen, corner and duration. **Show test** previews a desktop popup even when regular alerts are off. These popups are separate from Windows notification history. Turning off alerts or filename previews immediately closes any affected alert. To dismiss a persistent popup with the keyboard, press **Windows+B**, select the Zeph tray icon, press **Shift+F10**, then choose **Dismiss notification**.
+- **File transfers** controls feed previews, the local download folder, duplicate names, automatic downloads, opening the folder, default destination, attachment highlights and completion alerts.
+- **Advanced** lets you clear the count, test notifications, repair Explorer sharing, reconnect, clear cached files, install the browser extension or reset local preferences. Clearing the disk cache keeps your sign-in.
+
+**Show images in the feed** is on by default under **Settings → File transfers → Receiving**. It shows the whole picture within the feed card when Zeph supplies a thumbnail. Zeph typically previews the first file and may skip large encrypted images. If Zeph has already displayed a matching image in the details pane, Companion can also show it in the feed. Otherwise, open the transfer to see what is available. Turning previews off hides the feed pictures. Zeph still manages its own loading and cache. This switch does not save files, change read status, or control the details pane.
+
+Automatic downloads and filename previews start off. Automatic downloads work while the app is running and can match a new incoming event to a visible download action in the English inbox. With automatic downloads on, Companion lets app.zeph.to download multiple files without a separate permission prompt. The browser’s Downloads list stays hidden in this mode, including for individual downloads. Choose **Zeph → Downloads** to check progress or cancel a download. An existing block still applies. This does not change permissions in other browsers. With automatic downloads off, the small permission prompt lets you allow or block multiple downloads. Close it to decline once. Older items, filtered items and unrecognized transfers may need a manual download. Files never open automatically. **Open folder after download** selects the saved file in Explorer. Turn it off to download without opening a window. Existing names get a numbered copy by default. Turn off **Rename duplicates** to skip duplicates.
+
+**Ask each time** adds a reminder to check the destination on Explorer drafts. Zeph may still have **All Devices** selected. A preferred device is selected only if its name matches exactly one available choice. **Remember last destination** uses your last manual device selection while enabled. Always check the destination and press **Send** yourself.
+
+## Daily use
+
+- Minimizing keeps Zeph in the tray. Closing does too unless you turn off **Close to system tray**. Choose **Exit Zeph** to stop it.
+- **The tray number** counts new files detected while the app is running. Open the desktop inbox to clear the count. Above 99, hover over **99+** for the total. If Zeph reports a file transfer without the number of attachments, it counts as one. This count can differ from your account’s unread history.
+- **Sign in to receive alerts** means Zeph is showing its login page. **Inbox open** means the inbox interface is present. It can’t guarantee that Zeph’s servers delivered a particular item.
+- **Zeph > Reload Zeph** opens the inbox again. Save any drafts first.
+- **Zeph > Open in browser** opens an independent browser session. Signing in there does not sign in the desktop app. If your sign-in provider rejects embedded windows, use Zeph in a supported browser. The standalone app needs its own successful sign-in for tray alerts.
+
+## Optional add-on for Zen and Firefox
+
+Zeph Companion Desktop works on its own. Install the add-on only if you want right-click sharing and a toolbar file count. **Sign in to the Windows app only.** The add-on needs no browser login, open Zeph tab, pairing or extra Zeph device slot.
+
+Firefox and Zen use the same signed add-on. Choose **Desktop app + Firefox / Zen add-on** during installation. Setup opens the detected browser for approval. If both are installed, it prefers your Windows default and falls back to Firefox. You can add it to another browser later in Settings. Updates and reinstalls leave browser choices alone.
+
+1. To install it later, open **Settings > Advanced > Browser add-on > Set up** in the Windows app. Choose **Install in Zen** or **Install in Firefox**. This connects the local helper and opens the bundled, Mozilla-signed version 0.3.1.
+2. Approve the add-on in the browser and pin it to see the file count. If the prompt does not appear, open **Zeph > Help** to find the installation folder. In Zen or Firefox, press **Ctrl+Shift+A**, select the gear, then **Install Add-on From File** and choose **Zeph-Companion.xpi**.
+3. Right-click a link, an image with a web address, or selected text on a webpage. Choose the Zeph Desktop command. Review the draft and destination in the Windows app, then press **Send** yourself.
+
+Image sharing uses the image address. For an actual image file, save it first and choose **Send to Zeph** in Explorer. Private windows are excluded. The add-on passes only what you choose to the local Windows app. It never submits a draft or signs in to the website. The toolbar icon shows new file counts, **×** if the helper is unavailable, or **!** after an error. Hover for details.
+
+If you used the older tab-based add-on, install the new version from the updated desktop app. Your existing Zeph browser session and its device registration remain yours to manage. The update never signs you out or removes devices.
+
+## Support and privacy
+
+- If Explorer cannot pass files to Zeph, check whether you started Zeph as administrator. Choose **Exit Zeph** from the tray and reopen it normally from Start.
+- If alerts are missing, check **Settings > Notifications**, full-screen apps and the inbox title. The app recognizes English Zeph alert labels. Changes to Zeph’s site can affect detection.
+- The standalone app uses its own WebView2 profile. It does not import your browser logins. For incoming alerts, the desktop app checks Zeph’s existing real-time events and visible notifications. The desktop app uses event types and counts, and can include a filename if previews are on. It reads device names already loaded by Zeph to populate the destination list. The optional browser badge receives the file count. No filenames or message contents go to the badge.
+- If you already run the earlier Edge helper, exit it before testing the standalone app to avoid duplicate alerts. The new installer leaves the older helper and its browser registration alone. If that older helper owns the browser connection, remove it before enabling the new add-on.
+- To repair the app, run the installer again.
+- Only the setup EXE is needed on another PC. Never share the installed folder. It contains your private profile. Microsoft’s WebView2 license and notices are installed alongside the app. Microsoft reserves the [unsigned package option](https://learn.microsoft.com/windows/msix/package/unsigned-package) for testing. Use a trusted signed menu build for wider distribution.
+
+## License
+
+The [MIT license](LICENSE) covers the original Zeph Companion code. The Microsoft WebView2 SDK files have their own [license](WebView2-License.txt) and [notices](WebView2-Notice.txt). Zeph's website, branding and third-party assets belong to their respective owners.

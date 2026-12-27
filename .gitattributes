@@ -1,0 +1,6 @@
+# Keep SDK checksums and Mozilla-signed add-on contents byte-identical on Windows.
+* -text
+*.ico binary
+*.blob binary
+*.dll binary
+*.xpi binary

@@ -1,0 +1,64 @@
+# Building Zeph Companion Desktop
+
+Use the Microsoft x64 Rust target, Visual Studio 2022 Build Tools with Desktop Development with C++, and the Windows 10 or 11 SDK. Build in a dedicated folder on a development PC. No Rust crates, package scripts or online downloads are needed.
+
+Run `.\build.ps1` in PowerShell from the extracted directory. The result is **Zeph-Companion-Setup-YYYY-MM-DD_HH-MM.exe** (Bangkok time). The script generates version.h and writes the exact filename to release-name.txt. Only this release file is intended for end users. The public update verification key is included. The private signing key stays with the maintainer.
+
+The Rust sources handle installation, settings, badge messaging, tray behavior, window lifecycle and error recovery. The native C++ files provide the Windows and WebView2 COM interfaces. The loader, notices and unchanged signed XPI are embedded in the release executable.
+
+The local WebView2 settings page is embedded from settings.html. The C++ bridge includes prefs.inc, panel.inc and downloads.inc. The Windows popup code lives in notices.inc.
+
+## Tests
+
+Run **python -X utf8 setup-addon-test.py** after a QA build. It checks first-run choices, cancellation, startup and repair. The QA app records the selected browser instead of launching it. Test browser approval separately on an installed desktop build.
+
+Run **python -X utf8 feedback-test.py** after building QA.exe to check the install, update, reinstall, duplicate launch and failed repair notifications. It captures the panel in progress and after completion. Give each test exclusive use of the QA folder.
+
+Run **node addon-test.cjs** to test the optional add-on with simulated browser APIs. Run **python -X utf8 addon-bridge-test.py** after a QA build to check native messaging, the tray count and a simulated desktop draft without signing in or sending anything. The readable source under **addon/** matches the signed XPI.
+
+Run **python -X utf8 settings-test.py** for Windows sign-in modes, saved menu selections, automatic startup, manual launch, Explorer registration, local fixture downloads, duplicate handling, repair and removal. Run **python ui-test.py** with Playwright and Microsoft Edge installed for the settings layout and interaction tests. Neither tool is needed for the installer.
+
+- Use Node.js and run **node --test watch.test.cjs** for alert counts, duplicate filtering and file drafts. Run **python -X utf8 uninstall-test.py** and **python -X utf8 failure-test.py** after the QA trial to check the actual uninstaller, cancellation, cleanup and failed repair recovery. These tests require an idle QA folder. Bring the QA inbox to the foreground if prompted.
+- For development only, **.\build.ps1 -QA** builds QA.exe with test commands, a distinct window class, an isolated Trial subdirectory and HKCU\Software\ZephStandaloneQA settings. Run **python -X utf8 trial.py** with pywin32, Pillow and network access in a disposable working folder. This opens the real sign-in page without signing in. It creates and removes a simulated alert in the page, exercises the badge protocol and removes its test installation. Close any prior test installation before starting. Never distribute the QA build or its profile.
+- The client relies on English labels in Zeph’s interface. Recheck detection, sign-in and a live incoming file with a consenting test account before broader rollout.
+
+Run **python -X utf8 elevation-test.py** in a development session with a split administrator token and a normal File Explorer window open to check installer handoff and Explorer repairs. It uses the isolated QA build.
+
+With the QA build, run `python -X utf8 settings-test.py` to check startup preferences and `python -X utf8 feedback-test.py` to exercise setup. After the feedback test, run `python positions.py repair tray install update` to check the captured logo and title for vertical movement.
+
+## Windows 11 menu
+
+Build with the x64 Windows SDK including MakeAppx and SignTool. The installer embeds a self-contained MSIX with an IExplorerCommand DLL hosted by the Windows COM surrogate. It passes a single selection to the desktop app’s existing IDropTarget. Keep the menu version in `menu.xml` stable for desktop-only updates. Increment it whenever the menu payload or manifest changes.
+
+The default identity uses Microsoft’s unsigned testing OID. Use that build only on a personal test PC. For distribution, run `.\build.ps1 -MenuSigner THUMBPRINT` with a trusted code signing certificate in CurrentUser\My. Setup embeds the verified signed package and skips the unsigned test flow. If using Windows publisher signing, sign the final EXE before creating the update manifest. Uninstall the unsigned test version before switching identities.
+
+With the desktop handler installed, run `.\menu-test.ps1` in Windows PowerShell. It uses the existing drop implementation in process with no live COM activation or transfer. Verify the normal and classic file menus each have one entry. Check that choosing No on a test installation preserves the classic route, reinstalling the same menu version skips elevation, and removing the desktop app removes that user’s matching package.
+
+## Dependency provenance
+
+Microsoft.Web.WebView2 **1.0.3485.44** from [NuGet](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3485.44), archive SHA-256 **BC09150B179246AC90189649B13BE8E6B11B3AC200E817E18DF106E1F3CF489E**. The x64 loader and Win32 header are from the build/native directory. The included Microsoft license and notices apply to those components. Build checks require the expected hashes for the header, loader and add-on, plus a valid Microsoft loader signature.
+
+The optional browser add-on is Zeph Companion 0.3.1. Its source can be inspected as a ZIP archive inside the signed XPI. Changing that archive invalidates its signature.
+
+## Versioning the optional Firefox / Zen add-on
+
+For every new submission, run **python build-addon.py** once from this directory. The script stages only the three add-on sources in **Zeph-Companion-YYYY-MM-DD_HH-MM.zip**. It uses Bangkok time, the same clock as the Windows installer. Only an add-on release changes this version. The browser package stays signed across Windows-only updates.
+
+The numeric version follows **YYYY.M.D.HHmm**, with any leading zeroes removed from each field as required by Mozilla. For January 5, 2027 at 09:05, the filename ends in **2027-01-05_09-05** and the browser version is **2027.1.5.905**. Never reuse a submitted build minute.
+
+After unlisted signing, run **python build-addon.py --collect SUBMISSION_ZIP MOZILLA_XPI** with the two paths. It compares the payload and saves the original signed bytes with the submission timestamp and an **.xpi** extension. Firefox or Zen must still verify Mozilla’s signature. Before bundling a new release, keep the staged manifest in addon/manifest.json, replace Zeph-Companion.xpi with the signed file, update the pinned hash in build.ps1 and update the version references in the guides. Run the add-on and bridge tests. Never edit the signed archive.
+
+For interface regression checks, run **python -X utf8 layout-test.py**. With a QA build, run **python -X utf8 notification-test.py** and **python -X utf8 tray-menu-test.py** separately. Use a single trial at a time.
+
+## Publishing a desktop update
+
+A commit by itself never updates anyone's PC. Clients check the latest stable release of **thepick/zeph-companion**. They accept only a later Bangkok timestamp, a valid RSA-3072 / SHA-256 signature on the metadata, and an installer with the authenticated SHA-256. The maximum installer size is 32 MiB. Windows WinHTTP and CNG provide transport, hashing and verification.
+
+1. Start with a clean reviewed commit on main. Run the tests above and build the release using **build.ps1** without QA. Confirm that the timestamp is later than the previous release. Apply any Windows signing before the next step.
+2. On the maintainer's signing PC, run **sign-update.ps1**, then **test-update.ps1**. The tests exercise the production verifier against the actual package, changed bytes, malformed dates, older versions, size limits and a network failure.
+3. Tag that commit using a lowercase v followed by the exact file version, such as **v2026.12.27.2100**. Push the commit and tag. Create a draft GitHub release for the tag. Upload the exact dated installer and **zeph-update-v1.bin** together. Include release notes and SHA-256 checksums. Verify every draft asset against the local release before publishing it as latest.
+4. Run **test-update.ps1 -Live** after publication. It fetches the public signed metadata and installer through the actual updater, compares the bytes with the local build, and checks that a current client skips the installer. It never starts the downloaded program. Leave old versions intact. Publish fixes as newer releases.
+
+The signing script uses a per-user, nonexportable Windows CNG key named **ZephCompanion.Release.v1**. This signs update metadata only. The installer itself does not have a trusted publisher signature. Keep the signing account secure. Losing the key requires a manual upgrade to a build with a new verification key. Never publish private key material or an installed profile.
+
+Forks must change the release path in updates.rs and choose their own signing identity before distribution. For an independent channel, choose a unique key name in sign-update.ps1, remove the upstream public blob in the fork and run **sign-update.ps1 -Initialize** once before building. A normal source build retains the upstream update channel. Disable automatic updates in Advanced if you plan to keep local modifications.

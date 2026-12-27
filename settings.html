@@ -1,0 +1,251 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Zeph Companion Settings</title>
+<style>
+:root{--panel-radius:8px;--control-radius:6px;color-scheme:light;--bg:#f5f7fb;--nav:#eaf0f7;--fg:#152337;--muted:#506178;--card:#fff;--line:#dce3ec;--accent:#155ec6;--active:#d7e7fd;--control:#f8faff;--outline:#778598;--on:#1463cf;--track:#788696;--good:#087357;--danger:#b12931;--icon:#35577e}
+:root.dark{color-scheme:dark;--bg:#171b23;--nav:#121720;--fg:#eff4fd;--muted:#b2bfd1;--card:#202731;--line:#354052;--accent:#87bdff;--active:#213c61;--control:#293340;--outline:#748398;--on:#2776da;--track:#6d798e;--good:#63dbac;--danger:#ff979c;--icon:#aed1fc}
+*{box-sizing:border-box}body{margin:0;color:var(--fg);background:var(--bg);font:14px/1.42 "Segoe UI Variable Text","Segoe UI",sans-serif;display:grid;grid-template-columns:216px minmax(0,1fr);height:100vh;overflow:hidden}
+button,select{font:inherit;color:inherit;cursor:pointer}button{border:0;background:none;padding:0}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+aside{display:flex;flex-direction:column;background:var(--nav);padding:27px 14px 19px;border-right:1px solid var(--line);overflow:auto}
+.brand{display:flex;align-items:center;gap:11px;line-height:1.2;padding:0 8px 30px;font-size:15px;font-weight:650}.brand svg{width:37px;height:37px}.brand small{display:block;font-size:12px;color:var(--muted);font-weight:450;margin-top:3px}
+svg{width:21px;height:21px;flex:none;display:block}
+nav{display:grid;gap:5px}nav button{display:flex;position:relative;align-items:center;gap:12px;width:100%;padding:12px 14px;text-align:left;border-radius:var(--control-radius);font-weight:500}
+nav button:hover{background:var(--card)}nav button[aria-current]{color:var(--accent);background:var(--active);font-weight:650}nav button[aria-current]:before{content:"";position:absolute;left:0;height:21px;background:var(--accent);width:3px;border-radius:3px}
+footer{margin-top:auto;padding:24px 11px 0;font-size:12px;color:var(--muted)}#connection{color:var(--fg);display:flex;align-items:center;gap:8px;font-size:13px;font-weight:550;margin-bottom:5px}#connection:before{content:"";width:8px;height:8px;border-radius:50%;background:#d18617}#connection.online:before{background:var(--good)}
+main{overflow:auto;scroll-padding-top:88px;padding:0 clamp(18px,3.6vw,48px) 35px;scrollbar-gutter:stable}article{max-width:870px;margin:auto}
+header{position:sticky;top:0;z-index:2;background:var(--bg);padding:24px 0 10px;display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+h1{margin:0;font:650 29px/1.2 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-.7px}
+h2{font-size:14px;font-weight:650;margin:22px 0 9px 2px}
+.group{container-type:inline-size;border:1px solid var(--line);border-radius:var(--panel-radius);background:var(--card);overflow:hidden;box-shadow:0 2px 3px #142c4a04}
+.row{display:flex;align-items:center;gap:13px;padding:14px 17px;min-height:64px}.row+.row{border-top:1px solid var(--line)}
+.row svg{color:var(--hue,var(--icon))}.dark .row svg,.dark nav svg{filter:brightness(1.55) saturate(.85)}
+.copy{min-width:0;flex:1}.name{font-size:14px;font-weight:600}.desc{font-size:12.5px;line-height:1.45;color:var(--muted);margin-top:3px;overflow-wrap:anywhere;user-select:text}
+.row:has(:disabled) .name{color:var(--muted)}:disabled{cursor:default;opacity:.56}
+.control,select{flex:none;width:156px;min-height:33px;min-width:0;padding:6px 10px;border:1px solid var(--outline);border-radius:var(--control-radius);background:var(--control);font-size:13px;font-weight:500}
+.control{color:var(--accent)}.control:hover,select:hover:enabled{border-color:var(--accent)}.danger{color:var(--danger)}select{padding-right:5px}
+input[type=checkbox]{appearance:none;position:relative;flex:none;width:42px;height:23px;border-radius:20px;background:transparent;border:1.5px solid var(--track);margin:0;cursor:pointer}
+input[type=checkbox]:before{position:absolute;content:"";height:13px;width:13px;border-radius:50%;left:4px;top:4px;background:var(--muted)}
+input:checked{background:var(--on);border-color:var(--on)}input:checked:before{left:23px;background:white}
+#save{font-size:12px;color:var(--muted);text-align:right}#save.ok{color:var(--good)}
+#save.error,.warning{color:var(--danger);font-weight:600}
+#save{overflow-wrap:anywhere}#dismiss{font-size:12px;color:var(--accent);padding:5px}
+main:has(#save.error){scroll-padding-top:calc(86px + 25vh)}header:has(.error){flex-wrap:wrap;gap:4px}header:has(.error) h1{flex:1}#save.error{order:2;width:100%;text-align:left;max-height:25vh;overflow:auto}
+#support{display:none}.chooser{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end;padding:12px 17px;border-top:1px solid var(--line)}
+.chooser[hidden]{display:none}.chooser .control{flex:1;max-width:156px;min-width:110px}
+@container (max-width:390px){
+ .row:has(select),.row:has(.control){flex-wrap:wrap}
+ .row:has(select) .copy,.row:has(.control) .copy{flex-basis:100%}
+ .row select,.row .control{width:100%}
+}
+@media(max-width:760px){body{grid-template-columns:168px minmax(0,1fr)}aside{padding:20px 8px}nav button{padding:11px 9px;gap:8px}.brand{font-size:14px}.brand svg{width:29px}.row{padding:12px;gap:9px}main{padding:0 14px}header{padding-top:16px}.row>svg{display:none}}
+@media(max-width:565px){body{display:flex;flex-direction:column}aside{padding:6px;flex:none;border:0}nav{display:flex;overflow:auto}nav button{white-space:nowrap;flex:1;justify-content:center;font-size:12px;padding:10px 5px}.brand,footer,nav svg{display:none}main{flex:1}#support:not(:empty){display:block;color:var(--muted);margin:20px 0 0;font-size:13px}.control,select{padding:6px}nav button:focus-visible{outline-offset:-3px}h1{font-size:22px;flex:none}#save:not(.error){font-size:11px}header{gap:6px}}
+@media (prefers-reduced-motion:no-preference){input:before{transition:left .13s}input,button{transition:background-color .13s}}
+@media(forced-colors:active){input[type=checkbox]{appearance:auto}input:before{display:none}nav button[aria-current]{outline:2px solid Highlight;outline-offset:-3px}}
+</style></head>
+<body>
+<aside><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#10151c"/><path fill="white" d="M7 9h26L22 20l-3-3 3-3H7zm26 22H7l11-11 3 3-3 3h15z"/></svg><div>Zeph Companion<small>Desktop settings</small></div></div>
+<nav aria-label="Settings sections"></nav>
+<footer><div id="connection">Connecting</div><span id="version"></span></footer></aside>
+<main><article><header><h1>General</h1><span id="save" role="status" aria-atomic="true">Changes save automatically</span><button id="dismiss" hidden>Dismiss</button></header><div id="sections"></div><div id="support"></div></article></main>
+
+<script>
+'use strict';
+const $=s=>document.querySelector(s), host=window.chrome.webview;
+const icons={
+ general:'M3 4h18v13H3z M8 21h8 M12 17v4',
+ bell:'M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3z M10 20q2 3 4 0',
+ files:'M3 7h18m-4-4 4 4-4 4M21 17H3m4-4-4 4 4 4',
+ advanced:'M3 6h5m4 0h9M3 18h10m4 0h4M3 12h10m4 0h4 M8 4h4v4H8z M13 10h4v4h-4z M13 16h4v4h-4z',
+ power:'M12 2v10M6 5a9 9 0 1 0 12 0', tray:'M3 14v6h18v-6M12 3v12m-5-5 5 5 5-5',
+ focus:'M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6M8 8h8v8H8z',
+ cursor:'M4 3l16 8-7 2-2 7z M14 14l6 6',
+ theme:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20M12 2v20M15 6v12m3-9v6',
+ sound:'M3 9h4l5-5v16l-5-5H3z M16 8q4 4 0 8 M19 5q6 7 0 14',
+ photo:'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2z M3 17l5-5 4 4 4-5 5 6 M10 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
+ preview:'M2 12q10-16 20 0Q12 28 2 12z M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
+ badge:'M3 6h10m7 6v7H3V6m5 6h5M16 6a3 3 0 1 0 6 0 3 3 0 0 0-6 0',
+ clock:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 7v5l4 2',
+ folder:'M3 5h7l2 3h9v12H3z', send:'M2 10l20-8-8 20-3-9z M11 13L22 2',
+ check:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18 M7.5 12l3 3 6-6',
+ refresh:'M4 10a8 8 0 0 1 14-4l2 3m0-6v6h-6 M20 14a8 8 0 0 1-14 4l-2-3m0 6v-6h6',
+ clean:'M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7',
+ browser:'M3 4h18v16H3zM3 9h18M6 6.5h.5m3 0h.5M11 12v5m-2.5-2.5h5',
+ link:'M10 14l4-4M7 11l-2 2a4 4 0 0 0 6 6l2-2M11 7l2-2a4 4 0 0 1 6 6l-2 2',
+ copy:'M8 8h12v13H8zM4 16V4h12',
+};
+const colors=['#2169c6','#8051bc','#078165','#bb5a1f'];
+function glyph(k){
+ const key={power:0,general:0,bell:1,sound:1,badge:1,preview:1,files:2,folder:2,send:2,check:2,copy:2,advanced:3,refresh:3,clean:3};
+ const i=key[k]??0;
+ return '<svg aria-hidden="true" style="--hue:'+colors[i]+'" viewBox="0 0 24 24" fill="none" stroke="'+colors[i]+'" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[k]+'"/></svg>'}
+const pages=[
+ ['General','general',[
+ ['Startup and behavior',[
+ ['start','power','Start with Windows','Launch Zeph when you sign in.'],
+ ['open','general','At Windows sign-in','',['Minimize to tray','Open window']],
+ ['close','tray','Close to system tray','Keep receiving files when you close the window.'],
+ ['menu','cursor','Show Send to Zeph in Explorer','Right-click files to start a transfer.'],
+ ['front','focus','Bring drafts to the front','Show Zeph over other windows when sharing files.']]],
+ ['Appearance and device',[
+ ['theme','theme','Theme','',['Follow Windows','Light','Dark']],
+ ['device','general','Device name','','Manage in Zeph']]]]],
+ ['Notifications','bell',[
+ ['Alerts',[
+ ['alerts','bell','Show notifications','Show a desktop alert when something arrives.'],
+ ['sound','sound','Play a sound',''],
+ ['fullscreen','focus','Show over full-screen apps',''],
+ ['preview','preview','Show filenames in notifications','Include filenames when Zeph makes them available.'],
+ ['badge','badge','Show unread file count','Show the tray count even when desktop alerts are off.'],
+ ['disconnect','link','Notify when disconnected','Alert me if Zeph goes offline or needs sign-in.']]],
+ ['Placement and timing',[
+ ['seconds','clock','Hide after','',{'3':'3 seconds','5':'5 seconds','10':'10 seconds','15':'15 seconds','30':'30 seconds','0':'Until dismissed'}],
+ ['monitor','general','Screen','',[]],
+ ['corner','focus','Position','',['Bottom right','Bottom left','Top right','Top left']],
+ ['test','bell','Test notification','Show a sample without sending anything.','Show test']]]]],
+ ['File transfers','files',[
+ ['Receiving',[
+ ['feedImages','photo','Show images in the feed','Preview pictures when available, even with automatic downloads off.'],
+ ['folder','folder','Download folder','','Browse…'],
+ ['auto','tray','Download new files automatically','Allow multiple downloads from app.zeph.to without asking. Files never open automatically.'],
+ ['openFolder','folder','Open folder after download','Select the saved file in File Explorer. Turn this off for quiet downloads.'],
+ ['rename','copy','Rename duplicates','If off, skip files with a name already in use.']]],
+ ['Sending',[
+ ['recipient','send','Default destination','Preselect a device for Explorer drafts. Check before sending.',{}],
+ ['remember','clock','Remember last destination','Use the last device you selected instead.'],
+ ['highlight','check','Highlight attached files','Mark attachments in green and show where to add more.']]],
+ ['Activity',[
+ ['complete','bell','Notify when transfers finish','Show an alert after a download or successful upload.']]]]],
+ ['Advanced','advanced',[
+ ['Updates',[
+ ['updates','refresh','Automatic updates','Check GitHub at startup and daily. Install when Zeph is idle in the tray.'],
+ ['checkUpdate','tray','Windows app','','Check for updates']]],
+ ['Troubleshooting',[
+ ['clear','badge','Clear unread file count','Reset the tray and optional browser badges.','Clear count'],
+ ['test','bell','Test notification','Show a sample without sending anything.','Show test'],
+ ['repair','cursor','Repair Send to Zeph','Restore the Explorer command. Windows may request approval.','Repair'],
+ ['reconnect','refresh','Reconnect to Zeph','Reload the inbox. Finish any draft first.','Reconnect'],
+ ['cache','clean','Clear cached files','Keep your sign-in, local keys and downloads.','Clear cache']]],
+ ['Browser add-on',[
+ ['pair','browser','Optional Firefox / Zen add-on','Right-click to share links, image addresses or selected text. The badge shows new files. No browser sign-in is needed.','Set up']]],
+ ['Preferences',[
+ ['reset','refresh','Reset settings','Restore defaults on this PC. Your account and files stay intact.','Reset…']]]]]
+];
+let state={},active=-1,saveTimer;
+const defaultStatus='Changes save automatically';
+function feedback(text=defaultStatus,kind=''){
+ clearTimeout(saveTimer);
+ const status=$('#save');
+ status.className=kind;status.textContent=text;
+ $('#dismiss').hidden=kind!=='error';
+ if(kind==='ok'||kind==='info')saveTimer=setTimeout(()=>feedback(),kind==='ok'?2000:4800);
+}
+$('#dismiss').onclick=()=>{feedback();$('nav [aria-current]').focus()};
+function saveError(id){
+ const spec=pages.flatMap(p=>p[2].flatMap(group=>group[1])).find(row=>row[0]===id);
+ const restored=state[id];
+ let value=restored;
+ if(!spec?.[4])value=restored==='1'?'On':'Off';
+ else if(id==='monitor')value=restored==='0'?'Primary screen':'Screen '+restored;
+ else if(Array.isArray(spec[4]))value=spec[4][Number(restored)];
+ else if(id==='recipient')value=restored||'Ask each time';
+ else if(id==='seconds')value=spec[4][restored];
+ feedback('Could not save “'+(spec?.[2]||'setting')+'”. '+(value?'Current value is “'+value+'”. ':'')+'Try again.','error');
+}
+function addonOptions(group,toggle){
+ const box=document.createElement('div');
+ box.className='chooser';box.hidden=true;box.id='browsers';
+ toggle.setAttribute('aria-controls',box.id);toggle.setAttribute('aria-expanded','false');
+ toggle.onclick=()=>{box.hidden=!box.hidden;toggle.setAttribute('aria-expanded',String(!box.hidden));if(!box.hidden)box.scrollIntoView({block:'nearest'})};
+ for(const [id,label] of [['zen','Install in Zen'],['firefox','Install in Firefox'],['pair','Get help']]){
+  const b=document.createElement('button');b.className='control';b.textContent=label;
+  b.onclick=()=>post('action:'+id);box.append(b);
+ }
+ group.append(box);
+}
+function post(s){host.postMessage(s)}
+function selectPage(i){
+ active=i;
+ document.querySelectorAll('nav button').forEach((b,j)=>{if(i===j)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+ $('h1').textContent=pages[i][0];$('#sections').replaceChildren();
+
+ for(const [name,rows] of pages[i][2]){
+  const h=document.createElement('h2');h.textContent=name;
+  const group=document.createElement('div');group.className='group';$('#sections').append(h,group);
+  for(const [id,icon,label,desc,options] of rows){
+   const row=document.createElement('div');row.className='row';row.innerHTML=glyph(icon)+'<div class="copy"><div class="name"></div><div class="desc"></div></div>';
+   row.querySelector('.name').textContent=label;row.querySelector('.desc').textContent=desc;
+   const button=typeof options==='string';
+   const c=document.createElement(button?'button':options?'select':'input');
+   c.id=id;
+   row.querySelector('.desc').id='hint-'+id;
+   c.setAttribute('aria-describedby','hint-'+id);
+   if(!button)c.setAttribute('aria-label',label);
+   if(button){c.className='control'+(id==='reset'?' danger':'');c.textContent=options;c.onclick=()=>post('action:'+id)}
+   else{
+    if(!options){c.type='checkbox';c.setAttribute('role','switch')}
+    else for(const [v,t] of Object.entries(options))c.add(new Option(t,v));
+    c.onchange=()=>{const v=options?c.value:String(+c.checked);state[id]=v;sync();post('set:'+id+':'+v)};
+   }
+   row.append(c);group.append(row);
+   if(id==='pair')addonOptions(group,c);
+  }
+ }
+ sync();$('main').scrollTop=0;
+}
+function sync(){
+ const s=state;
+ document.documentElement.classList.toggle('dark',s.dark==='1');
+ $('#connection').textContent=s.status||'Connecting';
+ $('#connection').classList.toggle('online',s.online==='1');
+ $('#version').textContent=s.version?'Version '+s.version:'';
+ $('#support').textContent=active===3?[$('#connection').textContent,$('#version').textContent].filter(Boolean).join(' · '):'';
+ const update=(id,list)=>{
+  const c=$('#'+id);if(!c)return;
+  const sig=JSON.stringify(list);if(c.dataset.sig===sig)return;c.dataset.sig=sig;
+  c.replaceChildren(...list.map(([v,t])=>new Option(t,v)));
+ };
+ update('monitor',[['0','Primary screen'],...Array.from({length:+s.screens||0},(_,i)=>[String(i+1),'Screen '+(i+1)])]);
+ const choices=[['','Ask each time'],...(s.devices||[]).map(x=>[x,x])];
+ if(s.recipient&&!s.devices?.includes(s.recipient))choices.push([s.recipient,'Unavailable']);
+ update('recipient',choices);
+ for(const c of document.querySelectorAll('input,select')){
+  if(c.type==='checkbox')c.checked=s[c.id]==='1';else c.value=s[c.id]??'0';
+  c.disabled=(c.id==='open'&&s.start!=='1')||(c.id==='recipient'&&s.remember==='1')||
+   (['sound','fullscreen','preview','disconnect','seconds','monitor','corner','complete'].includes(c.id)&&s.alerts!=='1');
+ }
+ const desc=(id,t)=>{const c=$('#'+id);if(c)c.parentNode.querySelector('.desc').textContent=t};
+ const unavailable=s.recipient&&!s.devices?.includes(s.recipient);
+ const prefix=s.remember==='1'?'Default paused. ':'';
+ desc('recipient',prefix+(s.recipient?(unavailable?'Unavailable — ':'')+s.recipient:'Ask each time.'));
+ const recipient=$('#recipient');
+ if(recipient){
+  recipient.title=s.recipient||'Ask each time';
+  $('#hint-recipient').classList.toggle('warning',!!unavailable);
+ }
+ desc('complete',s.alerts==='1'?'Show an alert after a download or successful upload.':'Turn on “Show notifications” in Notifications to use this setting.');
+ const check=$('#checkUpdate');
+ if(check){
+  check.disabled=s.checking==='1';
+  const hint=$('#hint-checkUpdate');
+  hint.setAttribute('role','status');
+  const note=s.updateText||(s.updates==='0'?'Automatic updates are off.':'');
+  const line=['Version '+s.version,note].filter(Boolean).join(' · ');
+  if(hint.textContent!==line)hint.textContent=line;
+ }
+ desc('folder',s.folder||'Windows Downloads');desc('device',s.device||'View this PC’s name in Zeph.');
+ const missingLast=s.remember==='1'&&s.last&&!s.devices?.includes(s.last);
+ desc('remember',s.remember==='1'?(s.last?(missingLast?'Unavailable — ':'Last choice — ')+s.last:'Choose a device in your next file draft.'):'Use the last device you selected instead.');
+ $('#hint-remember')?.classList.toggle('warning',!!missingLast);
+}
+pages.forEach(([name,icon],i)=>{const b=document.createElement('button');b.innerHTML=glyph(icon);b.append(name);b.onclick=()=>selectPage(i);$('nav').append(b)});
+host.addEventListener('message',e=>{
+ const data=e.data;
+ if(data.msg){feedback(data.msg,/^(Could not|Cannot|Choose|Windows could not)/.test(data.msg)?'error':'info');return}
+ if(data.failed){saveError(data.failed);return}
+ state=data;if(active<0)selectPage(0);else sync();
+ if(data.saved)feedback('✓ Saved','ok');
+ if(data.showAddon==='1'){selectPage(3);const b=$('#pair');b.focus();b.click()}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')post('action:close')});
+post('ready');
+</script></body></html>

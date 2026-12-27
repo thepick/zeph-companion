@@ -1,0 +1,227 @@
+// Typed boundary to the Microsoft COM SDK. App state and lifecycle live in Rust.
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <commctrl.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#include <wrl.h>
+#include <string>
+#include "WebView2.h"
+using namespace Microsoft::WRL;
+using std::wstring;
+using H=HRESULT;
+#define API extern "C"
+constexpr wchar_t home[]=L"https://app.zeph.to/";
+static ComPtr<ICoreWebView2Controller> controller;
+static ComPtr<ICoreWebView2> web;
+
+static HWND mainwin;
+static void event(int n,H error=S_OK){if(mainwin)PostMessageW(mainwin,WM_APP+1,n,error);}
+static bool trusted(const wchar_t* s){return s&&!wcsncmp(s,home,_countof(home)-1);}
+#include "prefs.inc"
+#include "panel.inc"
+#include "downloads.inc"
+#include "permission.inc"
+API BOOL update_idle(){
+ return !IsWindowVisible(prefs::wnd) && prefs::messages.empty() && prefs::saving.empty() && !download_request::pending;
+}
+static void link(const wchar_t* s,BOOL user){
+ if(user&&s&&!wcsncmp(s,L"https://",8)&&!wcspbrk(s,L"\"\\\r\n\t "))
+  ShellExecuteW(mainwin,L"open",s,nullptr,nullptr,SW_SHOWNORMAL);
+}
+API void size_view(){
+ if(!controller)return;
+ RECT r{};GetClientRect(mainwin,&r);
+ if(r.right&&r.bottom)controller->put_Bounds(r);
+ controller->NotifyParentWindowPositionChanged();
+}
+API void focus_view(){if(controller&&IsWindowVisible(mainwin))controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);}
+API void close_view(){
+ download_request::cancel();
+ if(prefs::wnd)DestroyWindow(prefs::wnd);
+ prefs::environment.Reset();
+ mainwin=nullptr;if(controller)controller->Close();
+ web.Reset();controller.Reset();
+}
+API BOOL show_downloads(){
+ ComPtr<ICoreWebView2_9> view;
+ return web&&SUCCEEDED(web.As(&view))&&SUCCEEDED(view->OpenDefaultDownloadDialog());
+}
+API void navigate(){if(web)web->Navigate(home);}
+#include "chunks.inc"
+API BOOL draft_text(LPCWSTR value){
+ if(!web||!value||!*value)return FALSE;
+ LPWSTR source=nullptr;web->get_Source(&source);
+ bool ok=trusted(source);CoTaskMemFree(source);
+ if(!ok)return FALSE;
+ return SUCCEEDED(web->PostWebMessageAsString((wstring(L"draft:")+value).c_str()));
+}
+#ifdef QA
+API void test_panel(int id){
+ if(id==83)prefs::set(L"auto",prefs::on(L"auto")?L"0":L"1");
+ if(id==82&&web&&prefs::safeFolder(prefs::opt[L"folder"])){
+  web->ExecuteScript(
+  LR"JS((()=>{const link=document.createElement('a');link.download='zeph-fixture.zip';link.href=URL.createObjectURL(new Blob([Uint8Array.from(atob("UEsDBBQAAAAAAAWjm12yoK34DgAAAA4AAAAIAAAAdGVzdC50eHRsb2NhbCBaSVAgdGVzdFBLAQIUABQAAAAAAAWjm12yoK34DgAAAA4AAAAIAAAAAAAAAAAAAACAAQAAAAB0ZXN0LnR4dFBLBQYAAAAAAQABADYAAAA0AAAAAAA="),c=>c.charCodeAt(0))],{type:'application/zip'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000);})())JS",nullptr);}
+ if(id==79)prefs::notice(L"Zeph Companion",L"1 new file in Zeph",true);
+ if(id==80)prefs::notice(L"Download complete",L"School-trip-photos_very-long-filename-without-spaces_for-the-December-class_2026-12-27_02.code-workspace",true,true);
+ if(id==81)prefs::notice(L"Download skipped",L"Check the download folder or enable Rename duplicates.",true);
+ if(id==78&&prefs::ready&&prefs::ui)prefs::ui->ExecuteScript(
+  LR"JS((()=>{document.querySelectorAll('nav button')[2].click();document.getElementById('feedImages').click();})())JS",nullptr);
+ if(id==77)prefs::set(L"theme",prefs::dark()?L"1":L"2");
+ if(id==74&&prefs::ready&&prefs::ui)prefs::ui->ExecuteScript(
+  LR"JS((()=>{document.querySelector('nav button').click();document.getElementById('front').click();document.getElementById('menu').click();})())JS",nullptr);
+ if(id==75&&web&&prefs::safeFolder(prefs::opt[L"folder"]))web->ExecuteScript(
+  LR"JS((()=>{const link=document.createElement('a');link.download='zeph-fixture.txt';link.href=URL.createObjectURL(new Blob(['test data'],{type:'text/plain'}));document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),120000);})())JS",nullptr);
+ if(id==76&&prefs::ready&&prefs::ui)prefs::ui->ExecuteScript(
+  LR"JS((()=>{document.querySelectorAll('nav button')[2].click();document.getElementById('rename').click()})())JS",nullptr);
+}
+API void simulated_inbox(){
+ if(web)web->ExecuteScript(LR"JS((()=>{
+   history.replaceState(null,'','/');let b=document.createElement('button');b.dataset.shortcut='new';b.hidden=true;document.body.append(b);
+   b.addEventListener('click',()=>{
+     const sheet=document.createElement('div');sheet.dataset.testid='compose-sheet';
+     sheet.innerHTML='<textarea aria-describedby="compose-kind"></textarea><button>Send</button>';
+     const field=sheet.firstElementChild;
+     field.addEventListener('input',()=>window.chrome.webview.postMessage(
+       field.value==='Zeph sample <b>literal</b> & 100%\nไทย ☃'?'fixture-text':'fixture-mismatch'));
+     sheet.lastElementChild.onclick=()=>window.chrome.webview.postMessage('fixture-submit');
+     document.body.append(sheet);
+   });
+   window.addEventListener('drop',async e=>{
+     e.preventDefault();e.stopImmediatePropagation();
+     window.chrome.webview.postMessage('qa:drop-'+e.dataTransfer.files.length);
+     const files=[...e.dataTransfer.files],sheet=document.createElement('div');sheet.dataset.testid='compose-sheet';
+     for(const f of files){
+       try{if(await f.text()!=='sample '+f.name){window.chrome.webview.postMessage('qa:content mismatch '+f.name+' size '+f.size);return;}}
+       catch(e){window.chrome.webview.postMessage('qa:'+e.name+' '+f.name+' size '+f.size);return;}
+       const row=document.createElement('div');
+       row.innerHTML='<svg></svg><div><p class="truncate"></p><p></p></div><button aria-label="Remove"></button>';
+       row.querySelector('p').textContent=f.name;sheet.appendChild(row);
+     }
+     const more=document.createElement('div');more.setAttribute('role','button');
+     more.setAttribute('aria-label','Drag & drop or click to select');
+     more.innerHTML='<div><p>Drag &amp; drop or click to select</p><p>Limit</p></div>';
+     sheet.appendChild(more);
+     const send=document.createElement('button');send.textContent='Send';sheet.appendChild(send);
+     document.body.appendChild(sheet);
+     queueMicrotask(()=>{
+     if(more.getAttribute('aria-label')!=='Add more files'||
+        !getComputedStyle(sheet.querySelector('p + p'),'::after').content.includes('Attached')||
+        !getComputedStyle(more.querySelector('p'),'::after').content.includes('Add more files')) {
+       window.chrome.webview.postMessage('qa:missing attachment cues');return;
+     }
+     window.chrome.webview.postMessage('fixture-'+files.length);
+     });
+   },true);
+ })())JS",nullptr);
+}
+API void simulate(){
+ if(web)web->ExecuteScript(LR"JS((()=>{const el=document.createElement('div');el.setAttribute('data-sonner-toaster','');el.innerHTML='<div data-sonner-toast><div data-title>New File received</div><button data-button>Open</button></div>';document.body.append(el);setTimeout(()=>el.remove(),100)})())JS",nullptr);
+}
+#endif
+static void fixture_message(LPCWSTR msg){
+#ifdef QA
+ if(!wcscmp(msg,L"fixture-text")||!wcscmp(msg,L"fixture-submit")||!wcscmp(msg,L"fixture-mismatch"))
+  std::wofstream(std::filesystem::path(prefs::installRoot).parent_path()/L"qa-contents.log",std::ios::app)<<msg<<std::endl;
+ if(!wcscmp(msg,L"fixture-5"))event(71);
+ if(!wcsncmp(msg,L"qa:",3))SetWindowTextW(mainwin,msg);
+#endif
+}
+static H setup_view(ICoreWebView2Controller* c,const wstring& script){
+ controller=c;
+ H hr=c->get_CoreWebView2(&web);if(FAILED(hr))return hr;
+ ComPtr<ICoreWebView2Settings> settings;
+ if(FAILED(hr=web->get_Settings(&settings)))return hr;
+ settings->put_AreHostObjectsAllowed(FALSE);
+ settings->put_IsStatusBarEnabled(FALSE);
+ settings->put_IsWebMessageEnabled(TRUE);
+ settings->put_AreDevToolsEnabled(FALSE);
+ prefs::downloads();
+ download_request::install();
+ EventRegistrationToken t{};
+ if(FAILED(hr=web->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>(
+  [](ICoreWebView2*,ICoreWebView2NavigationStartingEventArgs* a)->H{
+   download_request::cancel();
+   cancel_files();LPWSTR url=nullptr;BOOL user=FALSE;a->get_Uri(&url);a->get_IsUserInitiated(&user);
+   if(!trusted(url)){a->put_Cancel(TRUE);link(url,user);}else event(1);
+   CoTaskMemFree(url);return S_OK;
+ }).Get(),&t)))return hr;
+ if(FAILED(hr=web->add_NewWindowRequested(Callback<ICoreWebView2NewWindowRequestedEventHandler>(
+  [](ICoreWebView2* v,ICoreWebView2NewWindowRequestedEventArgs* a)->H{
+   LPWSTR url=nullptr,source=nullptr;BOOL user=FALSE;a->get_Uri(&url);a->get_IsUserInitiated(&user);v->get_Source(&source);
+   // Keep Zeph's provider popup in the same browser session with its opener.
+   // The popup gets no native message handler or page script from this app.
+   const wstring target=url?url:L"";
+   bool auth=trusted(source)&&user&&(target.find(L"https://accounts.google.com/")==0||
+        target.find(L"https://appleid.apple.com/")==0||target.find(L"https://account.apple.com/")==0||
+        target==L"about:blank"||target.empty());
+   CoTaskMemFree(source);
+   if(!auth){
+    a->put_Handled(TRUE);
+    if(user&&trusted(url))v->Navigate(url);else link(url,user);
+   }
+   CoTaskMemFree(url);return S_OK;
+ }).Get(),&t)))return hr;
+ if(FAILED(hr=web->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>(
+  [](ICoreWebView2* v,ICoreWebView2WebMessageReceivedEventArgs* a)->H{
+   LPWSTR url=nullptr,msg=nullptr,current=nullptr;
+   a->get_Source(&url);v->get_Source(&current);
+   if(trusted(url)&&trusted(current)&&SUCCEEDED(a->TryGetWebMessageAsString(&msg))&&msg){
+    if(!wcscmp(msg,L"file"))event(3,1);
+    else if(!wcsncmp(msg,L"files:",6)&&msg[6]>=L'1'&&msg[6]<=L'5'&&!msg[7])event(3,msg[6]-L'0');
+    else if(!wcscmp(msg,L"push"))event(4);
+    else if(!wcscmp(msg,L"ready"))event(2);
+    else if(!wcscmp(msg,L"offline"))event(5);
+    else if(!wcscmp(msg,L"login"))event(8);
+    else if(!wcscmp(msg,L"page"))event(9);
+    else if(!wcscmp(msg,L"occupied-ui"))event(10);
+    else if(!wcscmp(msg,L"text-staged"))event(18);
+    else if(!wcscmp(msg,L"text-blocked"))event(19);
+    else if(!wcscmp(msg,L"draft-open"))event(17,1);
+    else if(!wcscmp(msg,L"draft-closed"))event(17,0);
+    else if(!wcsncmp(msg,L"attached:",9)&&msg[9]>=L'1'&&msg[9]<=L'5'&&!msg[10])event(15,msg[9]-L'0');
+    else if(!prefs::site(msg)){attachment_message(msg);fixture_message(msg);}
+   }
+   CoTaskMemFree(current);CoTaskMemFree(url);CoTaskMemFree(msg);return S_OK;
+ }).Get(),&t)))return hr;
+ if(FAILED(hr=web->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>(
+  [](ICoreWebView2*,ICoreWebView2NavigationCompletedEventArgs* a)->H{
+   BOOL ok=FALSE;a->get_IsSuccess(&ok);COREWEBVIEW2_WEB_ERROR_STATUS s{};a->get_WebErrorStatus(&s);
+   if(!ok&&s!=COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED)event(6,(H)s);
+   if(ok)focus_view();return S_OK;
+ }).Get(),&t)))return hr;
+ web->add_ProcessFailed(Callback<ICoreWebView2ProcessFailedEventHandler>(
+  [](ICoreWebView2*,ICoreWebView2ProcessFailedEventArgs* a)->H{
+   COREWEBVIEW2_PROCESS_FAILED_KIND k{};a->get_ProcessFailedKind(&k);
+   if(k==COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED)event(7,E_FAIL);
+   else if(k==COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED)event(6);return S_OK;
+ }).Get(),&t);
+ size_view();controller->put_IsVisible(TRUE);
+ return web->AddScriptToExecuteOnDocumentCreated(script.c_str(),
+  Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>(
+    [](H result,LPCWSTR)->H{if(FAILED(result))event(7,result);else navigate();return S_OK;}).Get());
+}
+API H init_view(HWND w,LPCWSTR dll,LPCWSTR data,LPCWSTR js){
+ mainwin=w;
+ auto loader=LoadLibraryExW(dll,nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+ if(!loader)return HRESULT_FROM_WIN32(GetLastError());
+ auto create=reinterpret_cast<decltype(&CreateCoreWebView2EnvironmentWithOptions)>(GetProcAddress(loader,"CreateCoreWebView2EnvironmentWithOptions"));
+ if(!create)return E_NOINTERFACE;
+ wstring script(js);
+ return create(nullptr,data,nullptr,Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
+  [script](H r,ICoreWebView2Environment* env)->H{
+   if(!mainwin)return S_OK;
+   if(FAILED(r)||!env){event(7,r);return S_OK;}
+
+   prefs::environment=env;
+   env->QueryInterface(IID_PPV_ARGS(&bufferEnv));
+   H hr=env->CreateCoreWebView2Controller(mainwin,Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+    [script](H r,ICoreWebView2Controller* c)->H{
+     if(!mainwin)return S_OK;
+     if(FAILED(r)||!c){event(7,r);return S_OK;}
+     H h=setup_view(c,script);if(FAILED(h))event(7,h);return S_OK;
+    }).Get());
+   if(FAILED(hr))event(7,hr);return S_OK;
+  }).Get());
+}
+

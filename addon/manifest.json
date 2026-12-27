@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "Zeph Companion",
+  "version": "0.3.1",
+  "description": "Optional for Zeph Companion Desktop. Right-click to share links, image URLs or selected text. File badge. No browser login.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "zeph-companion@thepick.local",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "websiteContent"
+        ]
+      }
+    }
+  },
+  "incognito": "not_allowed",
+  "icons": {
+    "48": "icon.svg",
+    "96": "icon.svg"
+  },
+  "permissions": [
+    "menus",
+    "nativeMessaging"
+  ],
+  "action": {
+    "default_title": "Zeph Companion Desktop • Optional sharing and file count",
+    "default_icon": "icon.svg"
+  },
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  }
+}
