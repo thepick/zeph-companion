@@ -25,6 +25,12 @@ The desktop app installs for your Windows account. It uses Microsoft’s [WebVie
 
 Selecting the menu command makes the chosen files available to the Zeph web app, just like dragging them into the inbox. It leaves the originals in place. If you already have a draft open, finish or close it first. If Zeph has signed out, sign in and select the files again.
 
+## Streams on Windows
+
+Use **Mark all as read** beside the Streams heading to clear unread indicators across your Zeph account. In a narrow list, look for the double check mark. Zeph keeps your files and messages.
+
+When a file arrives in Streams, Companion selects it and shows its details without marking it read. In a single-pane window, it highlights the file in the list. Active searches, other views and open drafts stay in place.
+
 ## Update
 
 The installer name shows the build date and 24-hour time in Bangkok. Windows Properties and Installed apps show the same stamp as **YYYY.MM.DD.HHMM**.

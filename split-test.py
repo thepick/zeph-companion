@@ -14,6 +14,7 @@ with sync_playwright() as pw:
   {deviceId:'a',nickname:'Home Computer',type:'web',isOnline:true},
   {deviceId:'b',nickname:'Android Phone',type:'android',isOnline:false,lastSeenAt:new Date(Date.now()-300000).toISOString()},
   {deviceId:'c',nickname:'Work Laptop',type:'web',isOnline:false,lastSeenAt:new Date(Date.now()-3600000).toISOString()}]})})});
+ window.WebSocket=class extends EventTarget{constructor(url){super();this.url=url}};
  window.theme=dark=>chrome.webview.message({data:{zephPrefs:'1',dark,feedImages:'1'}});
  """+Path('watch.js').read_text(encoding='utf8'))
  html='''<!doctype html><meta charset=utf-8><style>
@@ -142,4 +143,57 @@ with sync_playwright() as pw:
  assert not errors,errors
  assert run("!events.some(s=>s==='draft-submit'||s==='file'||s.startsWith('files:'))")
  print('PASS responsive layout, drag limits, reload, keyboard, cancellation, scrolling, draft, navigation and remount',size())
+ # Simulate Zeph's keyed file rows and route-driven selection. No live socket.
+ run("""history.replaceState({idx:0},'', '/?pushId=old');
+ const title=document.querySelector('h1');
+ title.insertAdjacentHTML('afterend','<div><button aria-label="Notifications"><span></span></button></div>');
+ const list=document.querySelector('.zc-stream'), detail=document.querySelector('.zc-detail');
+ const rows=list.querySelectorAll('article');
+ window.calls=0;window.clicked=0;window.missing=false;
+ for(const [i,row] of rows.entries()){
+   row.dataset.pushType='file';
+   row.__reactFiber$test={key:['latest','earlier','manual','old','extra'][i]||'past'+i};
+   row.querySelector('button').onclick=()=>clicked++;
+ }
+ const socket=new WebSocket('wss://ws.zeph.to/');
+ window.arrive=(pushId,senderDeviceId='b')=>socket.dispatchEvent(new MessageEvent('message',{
+   origin:'wss://ws.zeph.to',data:JSON.stringify({type:'push.new',data:{pushId,senderDeviceId,type:'file',files:[{}]}})}));
+ window.addEventListener('popstate',()=>{
+   if(location.pathname==='/notifications'){
+     document.body.insertAdjacentHTML('afterbegin','<div id="alerts"><div class="flex items-end justify-between"><div><h1 class="font-display">Notifications</h1></div></div><article><button onclick="clicked++">Mark all read</button></article></div>');
+     if(!missing){
+       const act=document.createElement('button');
+       act.textContent='Mark all read';
+       act.onclick=()=>{calls++;list.querySelector('[aria-label="Notifications"] span')?.remove()};
+       document.querySelector('#alerts > div').append(act);
+     }
+   }else{
+     document.querySelector('#alerts')?.remove();
+     const id=new URLSearchParams(location.search).get('pushId');
+     for(const row of rows)row.querySelector('button').setAttribute('aria-current',String(row.__reactFiber$test.key===id));
+   }
+ });
+ rows[3].querySelector('button').focus();list.scrollTop=240;detail.scrollTop=180;
+ arrive('earlier');arrive('latest');arrive('earlier');arrive('manual','a')""")
+ page.wait_for_function("location.search==='?pushId=latest'&&document.activeElement.getAttribute('aria-current')==='true'")
+ assert run("!clicked&&!document.querySelector('.zc-stream').scrollTop&&!document.querySelector('.zc-detail').scrollTop")
+ run("""document.body.insertAdjacentHTML('beforeend','<div role=dialog><textarea>Keep draft</textarea></div>');
+ document.querySelector('textarea').focus();arrive('manual')""")
+ assert page.locator('textarea').input_value()=='Keep draft' and run("location.search==='?pushId=latest'")
+ run("""document.querySelector('[role=dialog]').remove();
+ history.replaceState({idx:0},'', '/?q=abc');arrive('extra')""")
+ assert run("location.search==='?q=abc'")
+ run("history.replaceState({idx:0},'', '/?pushId=latest')")
+ mark=page.get_by_role('button',name='Mark all as read',exact=True)
+ mark.evaluate('b=>b.click()')
+ assert run('!calls')
+ mark.press('Enter')
+ page.wait_for_function("calls===1&&location.href.endsWith('/?pushId=latest')")
+ assert mark.is_disabled() and run('!clicked')
+ run("""missing=true;document.querySelector('[aria-label="Notifications"]').append(document.createElement('span'))""")
+ mark.click()
+ page.locator('[role=alert]').wait_for()
+ assert run("calls===1&&!clicked&&location.search==='?pushId=latest'") and mark.is_enabled()
+ assert not errors,errors
+ print('PASS incoming selection, keyboard, duplicate, self, draft, search, bulk read, missing action and return')
  browser.close()

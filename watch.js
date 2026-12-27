@@ -559,6 +559,146 @@
       imageFrame=window.requestAnimationFrame(()=>{imageFrame=0;refreshImages()});
   }
   addEventListener('load',e=>{if(e.target?.matches?.(detailSelector)||e.target?.closest?.(cardSelector))queueImages()},true);
+  // Zeph's card click also dismisses the push. Preview through its existing
+  // deep link instead, without reading the file or adding a Back entry.
+  function replaceView(url){
+    history.replaceState(history.state,'',url);
+    window.dispatchEvent(new PopStateEvent('popstate',{state:history.state}));
+  }
+  const streamBell=()=>document.querySelector('h1.font-display ~ div button[aria-label="Notifications"]');
+  const inStream=()=>location.pathname==='/'&&navigator.onLine&&streamBell()&&!busy();
+  let incoming;
+  function followFile(data){
+    incoming=null;
+    if(!document.documentElement||!inStream()||data.channelId||
+       typeof data.pushId!=='string'||!roster.current())return;
+    const params=new URLSearchParams(location.search);
+    if(params.get('q')||params.get('channel')||params.get('tab')==='channels'||
+       (params.has('type')&&params.get('type')!=='file'))return;
+    incoming={id:data.pushId,owner:roster.current(),url:location.href,until:Date.now()+15000};
+    revealFile();
+  }
+  function revealFile(){
+    if(!incoming)return;
+    const {id,owner,url,until}=incoming;
+    if(Date.now()>until||location.href!==url||!inStream()||owner!==roster.current()||
+       document.activeElement?.matches('input,textarea,[contenteditable="true"]')){
+      incoming=null;return;
+    }
+    const stream=document.querySelector('.zc-stream');
+    const matches=Array.from((stream||document).querySelectorAll(cardSelector)).filter(c=>cardKey(c)===id);
+    if(matches.length!==1)return;
+    const card=matches[0];
+    const row=card.querySelector('button[data-list-item]');
+    if(!row)return;
+    if(document.activeElement?.matches('[data-testid="push-card"] button[data-list-item]'))
+      row.focus({preventScroll:true});
+    if(!stream){
+      // In a one-pane window opening details would cover the list.
+      incoming=null;
+      card.scrollIntoView({block:'center',behavior:'instant'});
+      document.querySelector('.zc-arrival')?.classList.remove('zc-arrival');
+      card.classList.add('zc-arrival');
+      return;
+    }
+    if(row.getAttribute('aria-current')!=='true'){
+      if(!incoming.routed){
+        incoming.routed=true;
+        const next=new URL(location.href);
+        next.searchParams.set('pushId',id);
+        incoming.url=next.href;
+        replaceView(next);
+      }
+      return;
+    }
+    incoming=null;
+    stream.scrollTop=0;
+    if(card.getBoundingClientRect().bottom>stream.getBoundingClientRect().bottom)
+      card.scrollIntoView({block:'nearest',behavior:'instant'});
+    const detail=document.querySelector('.zc-detail');
+    if(detail){
+      detail.scrollTop=0;
+      for(const body of detail.querySelectorAll('.overflow-y-auto'))body.scrollTop=0;
+    }
+  }
+
+  // Dismiss through Zeph's own Notifications action. It owns the request,
+  // rollback, cache and success/error toast. Never collect session tokens.
+  let marking;
+  function cancelStreamAction(e){
+    if(!e.isTrusted)return;
+    incoming=null;
+    marking=null;
+  }
+  for(const type of ['pointerdown','keydown','wheel'])addEventListener(type,cancelStreamAction,true);
+  function streamActions(){
+    if(!document.documentElement)return;
+    revealFile();
+    if(marking){
+      const job=marking;
+      if(job.owner!==roster.current()||busy()||history.state?.idx!==job.index){
+        marking=null;
+      }else if(location.pathname==='/notifications'&&!job.returning){
+        if(!navigator.onLine||Date.now()>=job.until){
+          job.failed=job.returning=true;
+          replaceView(job.url);
+          return;
+        }
+        const heading=Array.from(document.querySelectorAll('h1'))
+          .find(el=>el.textContent.trim()==='Notifications'&&el.getClientRects().length);
+        const row=heading?.closest('header')?heading.parentElement:heading?.parentElement.parentElement;
+        const action=Array.from(row?.querySelectorAll(':scope > button')||[])
+          .find(b=>b.textContent.trim()==='Mark all read');
+        if(action&&!action.disabled&&action.getClientRects().length){
+          job.returning=true;
+          action.click();
+          replaceView(job.url);
+        }
+        return;
+      }else if(location.href!==job.url||Date.now()>job.until+1000){
+        marking=null;
+      }
+    }
+    if(location.pathname!=='/')return;
+    const bell=streamBell();
+    if(!bell)return;
+    const line=bell.parentElement.parentElement;
+    let button=line.querySelector('.zc-mark-read');
+    if(!button){
+      button=document.createElement('button');
+      button.type='button';button.className='zc-mark-read';
+      button.title='Mark all as read';button.setAttribute('aria-label',button.title);
+      button.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 12 5 5L17 6M12 16l2 2 9-10"/></svg><span>Mark all as read</span>';
+      button.addEventListener('click',e=>{
+        if(!e.isTrusted||marking||!inStream()||!roster.current()||!Number.isInteger(history.state?.idx))return;
+        marking={owner:roster.current(),url:location.href,index:history.state.idx,
+          scroll:(bell.closest('.zc-stream')||document.scrollingElement).scrollTop,until:Date.now()+5000};
+        button.disabled=true;
+        const view=new URL('/notifications',location.origin);
+        const id=new URLSearchParams(location.search).get('pushId');
+        if(id)view.searchParams.set('pushId',id);
+        replaceView(view);
+        setTimeout(streamActions,5100);
+      });
+      bell.parentElement.before(button);
+    }
+    if(marking?.returning&&marking.url===location.href){
+      const stream=bell.closest('.zc-stream')||document.scrollingElement;
+      stream.scrollTop=marking.scroll;
+      if(marking.failed){
+        const hint=document.createElement('div');
+        hint.setAttribute('role','alert');
+        hint.textContent='Couldn’t mark all as read. Check Notifications and try again.';
+        hint.style.cssText='font-size:13px;padding-block:6px;color:hsl(var(--foreground))';
+        line.after(hint);
+        setTimeout(()=>hint.remove(),6000);
+      }
+      marking=null;
+      if(bell.getClientRects().length)bell.focus({preventScroll:true});
+    }
+    const disabled=!!marking||!navigator.onLine||!bell.querySelector('span');
+    if(button.disabled!==disabled)button.disabled=disabled;
+  }
   function receive(data){
     const files=Array.isArray(data.files)?data.files:[];
     if(options.preview==='1'&&label(files[0]?.fileName))emit('preview:'+label(files[0].fileName));
@@ -632,6 +772,17 @@
       .zc-grip:is(:hover,:focus-visible)::before,.zc-drag .zc-grip::before {background:hsl(var(--primary));width:2px}
       .zc-grip:is(:hover,:focus-visible)::after,.zc-drag .zc-grip::after {background:hsl(var(--primary));width:6px}
       .zc-drag,.zc-drag * {cursor:col-resize;user-select:none}
+      .zc-mark-read {display:flex;margin-left:auto;align-self:center;align-items:center;justify-content:center;min-height:36px;min-width:36px;padding-inline:5px;white-space:nowrap;color:hsl(var(--primary));font-size:12px;font-weight:600;border-radius:var(--zc-control)}
+      .zc-mark-read:enabled:hover {background:hsl(var(--surface-high))}
+      .zc-mark-read:focus-visible {outline:2px solid hsl(var(--ring));outline-offset:1px}
+      .zc-mark-read:disabled {color:hsl(var(--muted-foreground));opacity:.65;cursor:default}
+      .zc-mark-read svg {display:none}
+      .zc-arrival {outline:2px solid hsl(var(--primary));outline-offset:-2px}
+      @container zcstream (max-width:374px) {
+        .zc-mark-read span {display:none}
+        .zc-mark-read svg {display:block}
+        .zc-stream .zc-mark-read + div {gap:3px}
+      }
       .zc-stream > .px-5 {padding-inline:clamp(12px,calc(10cqi - 18px),20px)}
       @container zcstream (max-width:355px) {
         .zc-stream [data-testid="push-card"] .p-4 {padding:12px}
@@ -792,6 +943,7 @@
             if (received.has(data.pushId)) return;
             received.add(data.pushId);
             receive(data);
+            followFile(data);
             if (received.size > 256) received.delete(received.values().next().value);
             const count = Array.isArray(data.files) ? data.files.length : 0;
             emit('files:'+(count >= 1 && count <= 5 ? count : 1));
@@ -817,10 +969,10 @@
         emit(title === 'New File received' ? 'file' : 'push');
     }
   });
-  observer.observe(document, {childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:['disabled','aria-disabled']});
+  observer.observe(document, {childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:['disabled','aria-disabled','aria-current']});
   let last,occupied=false;
   function status() {
-    roster.sync();
+    roster.sync();streamActions();
     const open=!!busy();
     if(open!==occupied){occupied=open;emit(open?'draft-open':'draft-closed');}
     let state = !navigator.onLine ? 'offline' :
