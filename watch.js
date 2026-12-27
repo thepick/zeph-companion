@@ -699,6 +699,251 @@
     const disabled=!!marking||!navigator.onLine||!bell.querySelector('span');
     if(button.disabled!==disabled)button.disabled=disabled;
   }
+  // Direct Streams only. Reuse the feed's own client and Query cache, as
+  // Zeph does for its detail trash button. Never access downloads or tokens.
+  const streamHistory=(()=>{
+    const cardSel='[data-testid="push-card"]';
+    const valid=id=>typeof id==='string'&&/^[A-Za-z0-9_:-]{1,180}$/.test(id);
+    const direct=item=>item&&!item.channelId&&!/^agent\./.test(item.type)&&valid(item.pushId);
+    let key='',hidden=new Set(),modal,redirect='';
+    function feed(){
+      const bell=location.pathname==='/'&&streamBell();
+      const device=roster.current();
+      if(!bell||!device)return;
+      let node=fiber(bell),client,api,user;
+      for(let n=0;node&&n<100;n++,node=node.return){
+        const props=node.memoizedProps;
+        if(props?.client?.invalidateQueries)client=props.client;
+        const runtime=props?.runtime;
+        if(runtime?.httpClient&&runtime.userId&&runtime.deviceId===device){
+          api=runtime.httpClient;user=runtime.userId;
+        }
+      }
+      if(client&&user&&typeof api.get==='function'&&typeof api.del==='function')
+        return {api,client,bell,key:'zeph-companion.hidden.'+JSON.stringify([user,device])};
+    }
+    function save(ids){
+      if(!key)throw Error();
+      if(ids.size)localStorage.setItem(key,JSON.stringify([...ids]));
+      else localStorage.removeItem(key);
+      hidden=ids;
+    }
+    function selectNext(removed){
+      const url=new URL(location.href);
+      if(!removed.has(url.searchParams.get('pushId'))){redirect='';return}
+      const next=Array.from(document.querySelectorAll(cardSel)).find(c=>{
+        const id=cardKey(c);return valid(id)&&!removed.has(id)&&!hidden.has(id);
+      });
+      if(next&&document.querySelector('.zc-stream'))url.searchParams.set('pushId',cardKey(next));
+      else url.searchParams.delete('pushId');
+      if(redirect===url.href)return;
+      redirect=url.href;replaceView(url);
+    }
+    function button(text,cls,action){
+      const b=document.createElement('button');
+      b.type='button';b.textContent=text;b.className=cls;
+      b.addEventListener('click',e=>{
+        e.stopPropagation();
+        if(e.isTrusted&&e.detail<=1&&b.isConnected&&!b.disabled)action(b);
+      });
+      return b;
+    }
+    function open(trigger,item){
+      const source=feed();
+      if(!source||source.key!==key||busy()||modal||marking)return;
+      const single=!!item,original=location.href;
+      const box=modal=document.createElement('dialog');
+      box.className='zc-history-dialog';box.setAttribute('aria-labelledby','zc-history-title');
+      const heading=document.createElement('h2');heading.id='zc-history-title';
+      const desc=document.createElement('p');desc.setAttribute('aria-live','polite');
+      const actions=document.createElement('div');
+      box.append(heading,desc,actions);
+      let running=false,stop=false;
+      const same=()=>box.open&&modal===box&&source.key===feed()?.key&&location.href===original;
+      function close(){
+        if(running){stop=true;desc.textContent='Stopping after this post…';return}
+        box.close();box.remove();modal=null;
+        if(trigger.isConnected&&trigger.getClientRects().length)trigger.focus({preventScroll:true});
+        else document.querySelector('.zc-clear')?.focus({preventScroll:true});
+      }
+      box.oncancel=e=>{e.preventDefault();close()};
+      box.addEventListener('keydown',e=>e.stopPropagation());
+      function screen(title,text,choices=[],dismiss='Cancel'){
+        heading.textContent=title;desc.textContent=text;
+        const cancel=button(dismiss,'zc-cancel',close);
+        actions.replaceChildren(...choices,cancel);
+        if(box.open)cancel.focus({preventScroll:true});
+      }
+      function done(title,text,choices=[]){screen(title,text,choices,'Done')}
+      function local(ids){
+        const before=hidden;
+        try{save(ids)}catch{done('Couldn’t save changes','Check local storage and try again.');return}
+        sync();
+        done(ids.size?'Hidden on this PC':'History restored',
+          ids.size?'Your posts are still in Zeph. Use Clear inbox to restore hidden posts.':'Your hidden posts are visible again.',
+          [button('Undo','',()=>{if(feed()?.key!==source.key)return;
+            try{save(before);sync();close()}catch{done('Couldn’t undo','Check local storage and try again.')}
+          })]);
+      }
+      async function remove(ids){
+        if(!same()||!navigator.onLine)return close();
+        running=true;
+        const removed=new Set();
+        screen('Deleting from Zeph','Waiting for Zeph…',[],'Stop');
+        try{
+          for(const id of ids){
+            if(stop||!same()||!navigator.onLine)break;
+            desc.textContent='Deleting post '+(removed.size+1)+' of '+ids.size+'…';
+            await source.api.del('/pushes/'+id);
+            removed.add(id);
+          }
+        }catch{/* An interrupted request may have reached Zeph. Never retry automatically. */}
+        running=false;
+        if(source.key!==feed()?.key)return close();
+        if(removed.size){
+          try{save(new Set([...hidden].filter(id=>!removed.has(id))))}catch{}
+          if(location.href===original)selectNext(removed);
+        }
+        const complete=removed.size===ids.size;
+        done(complete?'Deleted from Zeph':stop?'Deletion stopped':'Couldn’t finish',
+          'Zeph confirmed '+removed.size+' of '+ids.size+' deletions. '+
+          (complete?'Downloaded files are unchanged.':'Refresh your inbox before trying again.'));
+        try{
+          await source.client.invalidateQueries({queryKey:['pushes']},{throwOnError:true});
+        }catch{desc.textContent+=' Reload Zeph to refresh the list.'}
+      }
+      function restore(){
+        return hidden.size?[button('Restore hidden posts on this PC','',()=>{
+          if(same())local(new Set());
+        })]:[];
+      }
+      function confirm(ids){
+        if(!same())return close();
+        const label=ids.size===1?'1 post':ids.size+' posts';
+        const erase=button('Delete '+label+' everywhere','zc-danger',()=>remove(ids));
+        screen('Delete '+label+' from Zeph?',
+          (single?'This removes the whole post and all its attachments. ':'This includes hidden posts and all attachments. ')+
+          'It affects every synced device and can’t be undone. Downloaded files stay on disk.',
+          [erase]);
+        erase.disabled=true;
+        if(single){
+          // A rapid second click on the previous choice cannot confirm it.
+          setTimeout(()=>{erase.disabled=false},500);
+        }else{
+          const check=document.createElement('input'),ack=document.createElement('label');
+          check.type='checkbox';ack.append(check,'I want to delete the entire inbox.');
+          check.onchange=()=>{erase.disabled=!check.checked};
+          erase.before(ack);
+        }
+      }
+      function choices(ids){
+        if(!same())return close();
+        const title=single?'Remove post':'Clear inbox';
+        const n=ids.size,visible=[...ids].some(id=>!hidden.has(id));
+        const name=single&&(item.files?.[0]?.fileName||item.title||item.url||item.body||item.type);
+        const text=single?String(name).slice(0,160)+(item.files?.length>1?' · '+item.files.length+' files in this post':''):
+          n+' direct '+(n===1?'post':'posts')+' across all dates, including hidden posts. Channels are excluded.';
+        const list=[];
+        if(visible)list.push(button(single?'Hide on this PC':'Hide all on this PC','',()=>{
+          if(same())local(new Set([...hidden,...ids]));
+        }));
+        if(!single)list.push(...restore());
+        if(n)list.push(button(single?'Delete from Zeph…':'Delete all from Zeph…','zc-danger',()=>confirm(ids)));
+        screen(title,text,list);
+      }
+      document.body.append(box);
+      screen('Clear inbox','Counting posts…');box.showModal();
+      if(single){choices(new Set([item.pushId]));return}
+      const params=new URL(original).searchParams;
+      if(params.get('q')||params.get('type')||params.get('channel')||params.get('tab')==='channels'){
+        done('Clear inbox','Clear your search and select All to manage the entire inbox.',restore());return;
+      }
+      if(!navigator.onLine){done('Clear inbox','Reconnect to Zeph to load all posts.',restore());return}
+      // Freeze every page before confirmation. Never delete by position,
+      // include later arrivals, or silently treat a partial page as all.
+      (async()=>{
+        const ids=new Set(),cursors=new Set();
+        let cursor='';
+        for(;;){
+          if(!same())return;
+          const data=await source.api.get('/pushes?limit=20&scope=direct'+(cursor?'&cursor='+encodeURIComponent(cursor):''));
+          if(!same())return;
+          if(!Array.isArray(data?.data)||typeof data.pagination?.hasMore!=='boolean')throw Error();
+          for(const entry of data.data){
+            if(entry?.channelId||/^agent\./.test(entry?.type))continue;
+            if(!direct(entry)||ids.has(entry.pushId))throw Error();
+            ids.add(entry.pushId);
+          }
+          if(!data.pagination.hasMore)break;
+          cursor=data.pagination.cursor;
+          if(!cursor||typeof cursor!=='string'||cursors.has(cursor)||cursors.size>=500)throw Error();
+          cursors.add(cursor);desc.textContent=ids.size+' posts found. Counting…';
+        }
+        choices(ids);
+      })().catch(()=>{if(same())done('Couldn’t load the full inbox','Nothing was removed. Check your connection and try again.',restore())});
+    }
+    function sync(){
+      if(!document.documentElement)return;
+      const source=feed();
+      if(!source){
+        if(modal&&location.pathname!=='/'){modal.close();modal.remove();modal=null}
+        return;
+      }
+      if(key!==source.key){
+        if(modal){modal.close();modal.remove();modal=null}
+        key=source.key;hidden=new Set();redirect='';
+        try{
+          const stored=JSON.parse(localStorage.getItem(key)||'[]');
+          if(Array.isArray(stored))hidden=new Set(stored.filter(valid));
+        }catch{/* An unreadable preference must never hide a post. */}
+      }
+      const line=source.bell.parentElement.parentElement;
+      const search=line.parentElement.querySelector('input[data-shortcut="search"]')?.parentElement;
+      const clear=line.parentElement.querySelector('.zc-clear')||button('Clear inbox','zc-clear',b=>open(b));
+      if(search&&search.getClientRects().length){
+        if(clear.parentNode!==search)search.append(clear);
+      }else if(clear.parentNode!==line.parentElement)line.after(clear);
+      for(const card of document.querySelectorAll(cardSel)){
+        const id=cardKey(card);
+        const row=card.querySelector(':scope > button[data-list-item],:scope > button[data-zc-row]');
+        if(!valid(id)||!row)continue;
+        const hide=hidden.has(id);
+        card.classList.toggle('zc-hidden',hide);
+        if(hide&&row.hasAttribute('data-list-item')){
+          row.removeAttribute('data-list-item');row.setAttribute('data-zc-row','');
+        }else if(!hide&&row.hasAttribute('data-zc-row')){
+          row.removeAttribute('data-zc-row');row.setAttribute('data-list-item','true');
+        }
+        if(hide||card.querySelector(':scope > .zc-trash'))continue;
+        const trash=button('','zc-trash',b=>{
+          const post=postFor(card);
+          if(direct(post)&&cardKey(card)===post.pushId)open(b,post);
+        });
+        trash.title='Remove post';trash.setAttribute('aria-label','Remove post');
+        trash.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>';
+        card.append(trash);
+      }
+      const selected=new URLSearchParams(location.search).get('pushId');
+      document.querySelector('.zc-detail')?.classList.toggle('zc-concealed',hidden.has(selected));
+      const none=hidden.size&&!document.querySelector('[data-testid="push-card"]:not(.zc-hidden)');
+      let hint=line.parentElement.querySelector('.zc-empty');
+      if(none&&!hint){
+        hint=document.createElement('p');hint.className='zc-empty';
+        hint.textContent='Posts are hidden on this PC. Use Clear inbox to restore them.';
+        line.parentElement.append(hint);
+      }else if(!none&&hint)hint.remove();
+      if(hidden.size)selectNext(hidden);
+    }
+    function postFor(card){
+      let n=fiber(card);
+      for(let i=0;n&&i<10;i++,n=n.return){
+        const post=n.memoizedProps?.item;
+        if(post?.pushId===cardKey(card))return post;
+      }
+    }
+    window.matchMedia?.('(min-width:768px)').addEventListener('change',sync);
+    return {sync};
+  })();
   function receive(data){
     const files=Array.isArray(data.files)?data.files:[];
     if(options.preview==='1'&&label(files[0]?.fileName))emit('preview:'+label(files[0].fileName));
@@ -772,6 +1017,28 @@
       .zc-grip:is(:hover,:focus-visible)::before,.zc-drag .zc-grip::before {background:hsl(var(--primary));width:2px}
       .zc-grip:is(:hover,:focus-visible)::after,.zc-drag .zc-grip::after {background:hsl(var(--primary));width:6px}
       .zc-drag,.zc-drag * {cursor:col-resize;user-select:none}
+      .zc-clear,.zc-trash {color:hsl(var(--muted-foreground));border-radius:var(--zc-control);cursor:pointer}
+      .zc-clear {flex:none;font-size:12px;font-weight:600;padding:4px 6px;white-space:nowrap}
+      .zc-clear:hover,.zc-trash:hover {color:hsl(var(--foreground));background:hsl(var(--card))}
+      [data-testid="push-card"]:has(> .zc-trash) {position:relative}
+      [data-testid="push-card"]:has(> .zc-trash) > button[data-list-item] {padding-right:29px}
+      .zc-trash {position:absolute;right:5px;top:6px;width:32px;height:32px;display:grid;place-items:center}
+      .zc-hidden,.zc-concealed > * {display:none!important}
+      .zc-empty {margin:12px 0;font-size:13px;color:hsl(var(--muted-foreground))}
+      .zc-history-dialog label {display:flex;align-items:center;gap:9px;font-size:13px;padding:6px 0 10px}
+      .zc-history-dialog input {appearance:auto;width:16px;height:16px;flex:none;accent-color:hsl(var(--primary))}
+      .zc-history-dialog button:disabled {cursor:default;opacity:.55}
+      .zc-history-dialog {position:fixed;inset:0;margin:auto;background:hsl(var(--card));color:hsl(var(--foreground));width:min(370px,calc(100% - 32px));max-height:90vh;overflow:auto;border:1px solid hsl(var(--border));border-radius:12px;padding:22px;font:14px/1.45 "Segoe UI",sans-serif;box-shadow:0 12px 48px #0003}
+      .zc-history-dialog::backdrop {background:#07162d66}
+      .zc-history-dialog h2 {font-size:19px;font-weight:650;margin:0}
+      .zc-history-dialog p {overflow-wrap:anywhere;margin:6px 0 18px;color:hsl(var(--muted-foreground))}
+      .zc-history-dialog > div {display:grid;gap:7px}
+      .zc-history-dialog button {border-radius:var(--zc-control);padding:9px;background:hsl(var(--surface-high));font-weight:600;cursor:pointer}
+      .zc-history-dialog .zc-danger {color:#ae2130;background:#ffeded}
+      .dark .zc-history-dialog .zc-danger {color:#ffb6bc;background:#50212b}
+      .zc-history-dialog .zc-cancel {background:transparent;color:hsl(var(--muted-foreground))}
+      .zc-history-dialog button:enabled:hover {filter:brightness(.94);text-decoration:underline}
+      :is(.zc-clear,.zc-trash,.zc-history-dialog button):focus-visible {outline:2px solid hsl(var(--primary));outline-offset:1px}
       .zc-mark-read {display:flex;margin-left:auto;align-self:center;align-items:center;justify-content:center;min-height:36px;min-width:36px;padding-inline:5px;white-space:nowrap;color:hsl(var(--primary));font-size:12px;font-weight:600;border-radius:var(--zc-control)}
       .zc-mark-read:enabled:hover {background:hsl(var(--surface-high))}
       .zc-mark-read:focus-visible {outline:2px solid hsl(var(--ring));outline-offset:1px}
@@ -972,7 +1239,7 @@
   observer.observe(document, {childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:['disabled','aria-disabled','aria-current']});
   let last,occupied=false;
   function status() {
-    roster.sync();streamActions();
+    roster.sync();streamActions();streamHistory.sync();
     const open=!!busy();
     if(open!==occupied){occupied=open;emit(open?'draft-open':'draft-closed');}
     let state = !navigator.onLine ? 'offline' :

@@ -29,6 +29,12 @@ Selecting the menu command makes the chosen files available to the Zeph web app,
 
 Use **Mark all as read** beside the Streams heading to clear unread indicators across your Zeph account. In a narrow list, look for the double check mark. Zeph keeps your files and messages.
 
+Use the **trash button** on any post in the left list without opening it. **Clear inbox** beside search works on your entire direct inbox, including older posts. Clear any search and select **All** first.
+
+- **Hide on this PC** keeps the post in your account. Use **Undo** immediately or **Clear inbox → Restore hidden posts on this PC** later. Companion stores hidden post IDs in this PC’s Zeph profile. Hiding doesn’t change your account’s unread count.
+- **Delete from Zeph** removes the whole post, including all its attachments, across your synced devices. Confirm the scope before proceeding. Clearing the account inbox includes hidden posts and excludes channels. It deletes posts individually. **Stop** prevents further requests, but can’t undo completed deletions.
+- Neither option deletes files you already saved on disk. The existing detail-pane trash button still uses Zeph’s own account deletion.
+
 When a file arrives in Streams, Companion selects it and shows its details without marking it read. In a single-pane window, it highlights the file in the list. Active searches, other views and open drafts stay in place.
 
 ## Update

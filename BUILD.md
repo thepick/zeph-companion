@@ -10,6 +10,8 @@ The local WebView2 settings page is embedded from settings.html. The C++ bridge 
 
 ## Tests
 
+Run **python -X utf8 history-test.py** with Playwright and Edge to test post removal, confirmation, local persistence and partial failures against an offline fixture. Never test deletion on real inbox contents.
+
 Run **python -X utf8 setup-addon-test.py** after a QA build. It checks first-run choices, cancellation, startup and repair. The QA app records the selected browser instead of launching it. Test browser approval separately on an installed desktop build.
 
 Run **python -X utf8 feedback-test.py** after building QA.exe to check the install, update, reinstall, duplicate launch and failed repair notifications. It captures the panel in progress and after completion. Give each test exclusive use of the QA folder.
