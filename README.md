@@ -33,7 +33,7 @@ Open **Settings > Advanced > Updates** to check the installed version, use **Che
 
 With updates on, the app checks GitHub shortly after startup and then daily while running. It retries an unsuccessful check after an hour. It verifies the release signature and installer SHA-256 before starting a newer build. It waits for the tray, closed Settings, no detected draft or dialog, and no active download. Finish uploads before minimizing. A small panel shows progress and confirms the installed version. The app returns to the tray and keeps your local profile and settings. Zeph controls session renewal.
 
-Only published stable desktop releases trigger updates. The updater leaves your installed Firefox / Zen add-on and optional Windows 11 menu package alone. Run setup manually if you want to repair the installation or change the menu integration. Finish open drafts and transfers first.
+Only published stable releases trigger desktop updates. Firefox and Zen check for add-on updates separately. The desktop updater leaves the optional Windows 11 menu package alone. Run setup manually if you want to repair the installation or change the menu integration. Finish open drafts and transfers first.
 
 Update checks use a separate HTTPS connection to GitHub. GitHub receives ordinary web request details including your IP address. Companion sends no Zeph cookies, account details, filenames or message contents with these requests. No GitHub account is needed. The signature on the update metadata is independent of Windows publisher signing.
 
@@ -80,11 +80,17 @@ Zeph Companion Desktop works on its own. Install the add-on only if you want rig
 
 Firefox and Zen use the same signed add-on. Choose **Desktop app + Firefox / Zen add-on** during installation. Setup opens the detected browser for approval. If both are installed, it prefers your Windows default and falls back to Firefox. You can add it to another browser later in Settings. Updates and reinstalls leave browser choices alone.
 
-1. To install it later, open **Settings > Advanced > Browser add-on > Set up** in the Windows app. Choose **Install in Zen** or **Install in Firefox**. This connects the local helper and opens the bundled, Mozilla-signed version 0.3.1.
+1. To install it later, open **Settings > Advanced > Browser add-on > Set up** in the Windows app. Choose **Install in Zen** or **Install in Firefox**. This connects the local helper and opens the bundled, Mozilla-signed add-on.
 2. Approve the add-on in the browser and pin it to see the file count. If the prompt does not appear, open **Zeph > Help** to find the installation folder. In Zen or Firefox, press **Ctrl+Shift+A**, select the gear, then **Install Add-on From File** and choose **Zeph-Companion.xpi**.
 3. Right-click a link, an image with a web address, or selected text on a webpage. Choose the Zeph Desktop command. Review the draft and destination in the Windows app, then press **Send** yourself.
 
 Image sharing uses the image address. For an actual image file, save it first and choose **Send to Zeph** in Explorer. Private windows are excluded. The add-on passes only what you choose to the local Windows app. It never submits a draft or signs in to the website. The toolbar icon shows new file counts, **×** if the helper is unavailable, or **!** after an error. Hover for details.
+
+### Automatic browser updates
+
+**Already using 0.3.1 or earlier?** Update the Windows app first. In each browser profile that uses the add-on, run **Settings > Advanced > Browser add-on > Set up** once and approve the newer version. Keep your existing add-on installed. For a manual upgrade, choose the dated **.xpi** from the [release](https://github.com/thepick/zeph-companion/releases) using **Install Add-on From File**. New installs already include the GitHub update address.
+
+Starting with **2026.12.27.2149**, Firefox and Zen use the same [GitHub update file](https://raw.githubusercontent.com/thepick/zeph-companion/main/updates.json). The browser checks for newer Mozilla-signed packages and verifies the published SHA-256. To control updates, press **Ctrl+Shift+A**, select **Zeph Companion** and check **Allow automatic updates**. Browser settings and workplace policy apply independently of the Windows app's switch. No extra Zeph device or GitHub login is needed. GitHub receives normal browser requests for the update file and package. The add-on gains no website permissions.
 
 If you used the older tab-based add-on, install the new version from the updated desktop app. Your existing Zeph browser session and its device registration remain yours to manage. The update never signs you out or removes devices.
 

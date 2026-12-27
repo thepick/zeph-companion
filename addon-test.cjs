@@ -4,6 +4,9 @@ let title='';
 const port={onMessage:event(),onDisconnect:event(),postMessage:x=>msgs.push(x)};
 const browser={menus:{onClicked:event(),create:o=>items.push(o.id),removeAll:async()=>{}},runtime:{onInstalled:event(),connectNative:h=>{assert.equal(h,'local.zeph.status');return port},sendNativeMessage:async(h,v)=>{assert.equal(h,'local.zeph.status');msgs.push(v);return true}},action:{setTitle(o){title=o.title},setBadgeText:o=>badges.push(o.text),setBadgeBackgroundColor(){}}};
 const m=JSON.parse(fs.readFileSync('addon/manifest.json','utf8'));
+const gecko=m.browser_specific_settings.gecko;
+assert.equal(gecko.id,'zeph-companion@thepick.local');
+assert.equal(gecko.update_url,'https://raw.githubusercontent.com/thepick/zeph-companion/main/updates.json');
 assert.deepEqual(m.permissions,['menus','nativeMessaging']);assert(!m.host_permissions&&!m.commands&&!m.content_scripts);
 vm.runInNewContext(fs.readFileSync('addon/background.js','utf8'),{browser,URL,TextEncoder,clearTimeout,setTimeout:()=>{}});
 (async()=>{

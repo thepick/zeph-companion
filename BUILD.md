@@ -38,7 +38,7 @@ With the desktop handler installed, run `.\menu-test.ps1` in Windows PowerShell.
 
 Microsoft.Web.WebView2 **1.0.3485.44** from [NuGet](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3485.44), archive SHA-256 **BC09150B179246AC90189649B13BE8E6B11B3AC200E817E18DF106E1F3CF489E**. The x64 loader and Win32 header are from the build/native directory. The included Microsoft license and notices apply to those components. Build checks require the expected hashes for the header, loader and add-on, plus a valid Microsoft loader signature.
 
-The optional browser add-on is Zeph Companion 0.3.1. Its source can be inspected as a ZIP archive inside the signed XPI. Changing that archive invalidates its signature.
+The optional browser add-on is Zeph Companion 2026.12.27.2149. Its source can be inspected as a ZIP archive inside the signed XPI. Changing that archive invalidates its signature.
 
 ## Versioning the optional Firefox / Zen add-on
 
@@ -47,6 +47,19 @@ For every new submission, run **python build-addon.py** once from this directory
 The numeric version follows **YYYY.M.D.HHmm**, with any leading zeroes removed from each field as required by Mozilla. For January 5, 2027 at 09:05, the filename ends in **2027-01-05_09-05** and the browser version is **2027.1.5.905**. Never reuse a submitted build minute.
 
 After unlisted signing, run **python build-addon.py --collect SUBMISSION_ZIP MOZILLA_XPI** with the two paths. It compares the payload and saves the original signed bytes with the submission timestamp and an **.xpi** extension. Firefox or Zen must still verify Mozilla’s signature. Before bundling a new release, keep the staged manifest in addon/manifest.json, replace Zeph-Companion.xpi with the signed file, update the pinned hash in build.ps1 and update the version references in the guides. Run the add-on and bridge tests. Never edit the signed archive.
+
+### Publishing an add-on update
+
+Before the next submission, recheck Mozilla's validator for the Android 140 warning about **data_collection_permissions**. This add-on needs the Windows native host. Keep the submission desktop-only and leave Android unchecked. Check whether Mozilla offers a desktop-only validation setting. Avoid declaring Android support or dropping Firefox 140–141 users just to silence the warning. See [Mozilla’s platform documentation](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/browser_specific_settings).
+
+Keep the add-on ID and HTTPS update URL stable across releases. Submit the three packaged files to Mozilla as an unlisted desktop extension. Wait for approval and use the original signed download for every step. The package checks compare the archive contents. Firefox or Zen must also verify the signature.
+
+1. After collecting the signed download as described above, update the bundled XPI, corresponding sources and pinned SHA-256. Run **node addon-test.cjs**. Commit these files locally.
+2. Run **python build-addon.py --feed** with a full Git checkout. This generates **updates.json** from the signed XPI and pins its URL to the commit containing those exact bytes. The feed is independent of the latest Windows release. Commit the feed and push both commits together to main.
+3. Verify the public feed, linked XPI and SHA-256 without authentication. Allow for GitHub caching. In the browser's Add-ons Manager, check for updates and confirm the expected version. Keep older signed builds and their commits available.
+4. Include the same signed XPI in the next Windows build and attach its dated copy to that release. Use the desktop release procedure below. A Windows-only update leaves the browser feed unchanged.
+
+For a fork, use a distinct add-on ID, native host registration and update channel. Update the matching tests and constants before publishing.
 
 For interface regression checks, run **python -X utf8 layout-test.py**. With a QA build, run **python -X utf8 notification-test.py** and **python -X utf8 tray-menu-test.py** separately. Use a single trial at a time.
 

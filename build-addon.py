@@ -5,11 +5,14 @@ import hashlib
 import json
 from pathlib import Path
 import zipfile
+import subprocess
 
 ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT / 'addon'
 FILES = ('manifest.json', 'background.js', 'icon.svg')
 BANGKOK = timezone(timedelta(hours=7))
+CHANNEL = 'https://raw.githubusercontent.com/thepick/zeph-companion'
+ADDON_ID = 'zeph-companion@thepick.local'
 
 def version_at(when):
     local = when.astimezone(BANGKOK)
@@ -53,11 +56,54 @@ def collect(archive, download):
         f.write(data)
     print(dest, hashlib.sha256(data).hexdigest().upper())
 
+def feed():
+    """Pin the signed XPI by commit, independently of the latest Windows release."""
+    xpi = ROOT / 'Zeph-Companion.xpi'
+    data = xpi.read_bytes()
+    with zipfile.ZipFile(xpi) as package:
+        names = package.namelist()
+        if ('META-INF/mozilla.rsa' not in names or len(names) != len(set(names))
+            or any(n not in FILES and not n.startswith('META-INF/') for n in names)):
+            raise SystemExit('Missing Mozilla signature files or unexpected archive entries.')
+        manifest = json.loads(package.read(FILES[0]))
+        if (manifest != json.loads((SOURCE/FILES[0]).read_bytes()) or
+            any(package.read(n) != (SOURCE/n).read_bytes() for n in FILES[1:])):
+            raise SystemExit('Source and signed package differ.')
+    sha = hashlib.sha256(data).hexdigest()
+    if f"Get-FileHash Zeph-Companion.xpi).Hash -ne '{sha.upper()}'" not in (ROOT/'build.ps1').read_text(encoding='utf-8-sig'):
+        raise SystemExit('Signed package differs from the pinned Windows build hash.')
+    gecko = manifest['browser_specific_settings']['gecko']
+    if gecko['id'] != ADDON_ID or gecko.get('update_url') != CHANNEL + '/main/updates.json':
+        raise SystemExit('Wrong extension ID or update URL.')
+    commit = subprocess.check_output(
+        ['git','log','-1','--format=%H','HEAD','--',xpi.name],cwd=ROOT,text=True).strip()
+    if not commit or subprocess.check_output(['git','show',commit+':'+xpi.name],cwd=ROOT) != data:
+        raise SystemExit('Commit the verified signed XPI before generating the feed.')
+    entry = {
+        'version': manifest['version'],
+        'update_link': f'{CHANNEL}/{commit}/{xpi.name}',
+        'update_hash': 'sha256:' + sha,
+        'applications': {'gecko': {'strict_min_version': gecko['strict_min_version']}},
+    }
+    target = ROOT/'updates.json'
+    if target.exists():
+        entries = json.loads(target.read_bytes())['addons'][ADDON_ID]['updates']
+        if any(version_in(e) > version_in(entry) or
+               (version_in(e) == version_in(entry) and e != entry) for e in entries):
+            raise SystemExit('Do not downgrade or republish an existing version.')
+    obj = {'addons': {ADDON_ID: {'updates': [entry]}}}
+    target.write_bytes((json.dumps(obj, indent=2)+'\n').encode())
+    print(entry['version'], entry['update_link'], entry['update_hash'])
+
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument('--collect', type=Path, nargs=2, metavar=('SUBMISSION_ZIP','MOZILLA_XPI'))
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument('--feed', action='store_true', help='Generate updates.json from the committed signed XPI')
+    mode.add_argument('--collect', type=Path, nargs=2, metavar=('SUBMISSION_ZIP','MOZILLA_XPI'))
     args = cli.parse_args()
-    if args.collect:
+    if args.feed:
+        feed()
+    elif args.collect:
         collect(*args.collect)
     else:
         prepare()
