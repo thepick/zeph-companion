@@ -146,7 +146,7 @@ with sync_playwright() as pw:
  # Simulate Zeph's keyed file rows and route-driven selection. No live socket.
  run("""history.replaceState({idx:0},'', '/?pushId=old');
  const title=document.querySelector('h1');
- title.insertAdjacentHTML('afterend','<div><button aria-label="Notifications"><span></span></button></div>');
+ title.insertAdjacentHTML('afterend','<div><button style="width:36px;height:36px;position:relative" aria-label="Notifications"><span style="position:absolute;width:6px;height:6px;background:blue"></span></button></div>');
  const list=document.querySelector('.zc-stream'), detail=document.querySelector('.zc-detail');
  const rows=list.querySelectorAll('article');
  window.calls=0;window.clicked=0;window.missing=false;
@@ -158,20 +158,26 @@ with sync_playwright() as pw:
  const socket=new WebSocket('wss://ws.zeph.to/');
  window.arrive=(pushId,senderDeviceId='b')=>socket.dispatchEvent(new MessageEvent('message',{
    origin:'wss://ws.zeph.to',data:JSON.stringify({type:'push.new',data:{pushId,senderDeviceId,type:'file',files:[{}]}})}));
+ const bell=list.querySelector('[aria-label="Notifications"]');
+ window.routes=[];window.refreshes=[];
+ window.session={userId:'alice',deviceId:'a',httpClient:{
+  async post(path,body){
+   if(path!=='/pushes/dismiss-all'||JSON.stringify(body)!=='{}')throw Error('unexpected request');
+   calls++;
+   return new Promise((resolve,reject)=>{window.finishRead=()=>resolve({data:{dismissedAllAt:'2026-12-28T04:00:00Z'}});window.failRead=reject});
+  }
+ }};
+ bell.__reactFiber$test={memoizedProps:{runtime:session,client:{
+  getQueryData(key){if(key.join('.')==='auth.me')return {userId:session.userId}},
+  async invalidateQueries({queryKey}){
+   refreshes.push(queryKey.join('.'));
+   if(queryKey.join('.')==='auth.me')bell.querySelector('span')?.remove();
+  }
+ }}};
  window.addEventListener('popstate',()=>{
-   if(location.pathname==='/notifications'){
-     document.body.insertAdjacentHTML('afterbegin','<div id="alerts"><div class="flex items-end justify-between"><div><h1 class="font-display">Notifications</h1></div></div><article><button onclick="clicked++">Mark all read</button></article></div>');
-     if(!missing){
-       const act=document.createElement('button');
-       act.textContent='Mark all read';
-       act.onclick=()=>{calls++;list.querySelector('[aria-label="Notifications"] span')?.remove()};
-       document.querySelector('#alerts > div').append(act);
-     }
-   }else{
-     document.querySelector('#alerts')?.remove();
-     const id=new URLSearchParams(location.search).get('pushId');
-     for(const row of rows)row.querySelector('button').setAttribute('aria-current',String(row.__reactFiber$test.key===id));
-   }
+   routes.push(location.href);
+   const id=new URLSearchParams(location.search).get('pushId');
+   for(const row of rows)row.querySelector('button').setAttribute('aria-current',String(row.__reactFiber$test.key===id));
  });
  rows[3].querySelector('button').focus();list.scrollTop=240;detail.scrollTop=180;
  arrive('earlier');arrive('latest');arrive('earlier');arrive('manual','a')""")
@@ -187,13 +193,59 @@ with sync_playwright() as pw:
  mark=page.get_by_role('button',name='Mark all as read',exact=True)
  mark.evaluate('b=>b.click()')
  assert run('!calls')
- mark.press('Enter')
- page.wait_for_function("calls===1&&location.href.endsWith('/?pushId=latest')")
- assert mark.is_disabled() and run('!clicked')
- run("""missing=true;document.querySelector('[aria-label="Notifications"]').append(document.createElement('span'))""")
+ run("routes.length=0")
+ bar.focus();page.keyboard.press('Home')
+ page.locator('input').fill('Keep this filter')
+ mark.focus()
+ run("""document.querySelector('.zc-stream').scrollTop=10;document.querySelector('.zc-detail').scrollTop=96;
+ window.measure=()=>[location.href,history.length,...['.zc-stream','.zc-detail','.zc-mark-read','article'].flatMap(sel=>{
+   const el=document.querySelector(sel);if(!el)return [null];const r=el.getBoundingClientRect();return [el.scrollTop,r.x,r.y,r.width,r.height]})];
+ window.beforeRead=measure();window.shifted=false;
+ window.track=()=>{if(JSON.stringify(measure())!==JSON.stringify(beforeRead))shifted=true;requestAnimationFrame(track)};track();""")
+ page.screenshot(path='read-before.png')
+ page.keyboard.press('Enter')
+ page.wait_for_timeout(180)
+ assert run("!routes.length&&calls===1&&!shifted"),run("[routes,calls,measure(),beforeRead]")
+ page.keyboard.press('Enter')
+ run("arrive('past5')")
+ page.wait_for_timeout(120)
+ assert run("!shifted&&!routes.length&&events.at(-1)==='files:1'"),run("[routes,shifted,events.slice(-3)]")
+ run('finishRead()')
+ page.wait_for_function("refreshes.length===2")
+ page.wait_for_timeout(120)
+ assert sorted(run("refreshes"))==['auth.me','pushes']
+ assert mark.is_disabled() and run('calls===1&&!clicked&&!routes.length&&!shifted')
+ assert page.locator('input').input_value()=='Keep this filter'
+ page.screenshot(path='read-after.png')
+ run("""document.querySelector('[aria-label="Notifications"]').append(document.createElement('span'))""")
+ mark.click()
+ run("failRead(Error('denied'))")
+ page.locator('[role=alert]').wait_for()
+ assert mark.is_enabled() and run("calls===2&&!shifted&&!routes.length")
+ page.screenshot(path='read-error.png')
+ mark.click()
+ run("session.userId='bob';finishRead()")
+ page.wait_for_timeout(100)
+ assert run("calls===3&&refreshes.length===2&&!routes.length&&!clicked")
+ mark.click()
+ run("history.replaceState({},'','/notifications');finishRead()")
+ page.wait_for_function("refreshes.length===4")
+ assert run("location.pathname==='/notifications'&&!routes.length")
+ run("history.replaceState({},'','/?pushId=latest');delete session.httpClient.post")
  mark.click()
  page.locator('[role=alert]').wait_for()
- assert run("calls===1&&!clicked&&location.search==='?pushId=latest'") and mark.is_enabled()
+ assert run("calls===4&&!routes.length")
+ run("""window.requestInbox=()=>chrome.webview.message({data:'open-inbox'});
+ requestInbox()""")
+ assert run("location.search==='?pushId=latest'&&!routes.length")
+ run("""history.replaceState({idx:0},'','/settings/devices');
+ document.body.insertAdjacentHTML('beforeend','<div role=dialog><textarea>Keep me</textarea></div>');
+ requestInbox()""")
+ assert run("location.pathname==='/settings/devices'&&!routes.length")
+ run("document.querySelector('[role=dialog]').remove();requestInbox()")
+ assert run("location.pathname==='/'&&routes.length===1&&!clicked&&calls===4")
+ run("history.replaceState({idx:0},'','/login');requestInbox()")
+ assert run("location.pathname==='/login'&&routes.length===1")
  assert not errors,errors
- print('PASS incoming selection, keyboard, duplicate, self, draft, search, bulk read, missing action and return')
+ print('PASS incoming selection, draft and filter protection, stationary bulk read, failure and account switch')
  browser.close()

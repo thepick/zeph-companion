@@ -50,15 +50,18 @@ API BOOL show_downloads(){
 }
 API void navigate(){if(web)web->Navigate(home);}
 #include "chunks.inc"
-API BOOL draft_text(LPCWSTR value){
- if(!web||!value||!*value)return FALSE;
+static BOOL post_to_site(const wstring& message){
+ if(!web)return FALSE;
  LPWSTR source=nullptr;web->get_Source(&source);
  bool ok=trusted(source);CoTaskMemFree(source);
  if(!ok)return FALSE;
- return SUCCEEDED(web->PostWebMessageAsString((wstring(L"draft:")+value).c_str()));
+ return SUCCEEDED(web->PostWebMessageAsString(message.c_str()));
 }
+API BOOL draft_text(LPCWSTR value){return value&&*value&&post_to_site(wstring(L"draft:")+value);}
+API void open_inbox(){post_to_site(L"open-inbox");}
 #ifdef QA
 API void test_panel(int id){
+ if(id==84)prefs::action(L"action:reset");
  if(id==83)prefs::set(L"auto",prefs::on(L"auto")?L"0":L"1");
  if(id==82&&web&&prefs::safeFolder(prefs::opt[L"folder"])){
   web->ExecuteScript(

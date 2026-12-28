@@ -27,7 +27,7 @@ Selecting the menu command makes the chosen files available to the Zeph web app,
 
 ## Streams on Windows
 
-Use **Mark all as read** beside the Streams heading to clear unread indicators across your Zeph account. In a narrow list, look for the double check mark. Zeph keeps your files and messages.
+Use **Mark all as read** beside the Streams heading to clear unread indicators across your Zeph account. In a narrow list, look for the double check mark. It works in place so you can keep your scroll position and selection. Zeph keeps your files and messages.
 
 Use the **trash button** on any post in the left list without opening it. **Clear inbox** beside search works on your entire direct inbox, including older posts. Clear any search and select **All** first.
 
@@ -43,7 +43,7 @@ The installer name shows the build date and 24-hour time in Bangkok. Windows Pro
 
 Open **Settings > Advanced > Updates** and select **Check for updates**. When an update is available, **What’s new** shows a short list of changes for that version. If the summary is missing or can’t be verified, you can still update. Select **Update and restart** when you’re ready. Zeph closes Settings and restarts itself. A visible inbox reopens, and a minimized app returns to the tray. You can do this even with automatic updates turned off. If Zeph is busy, finish transfers and close any draft or dialog before trying again.
 
-With **Automatic updates** on, choose **Daily** (the default) or **Weekly** under **Check frequency**. Zeph checks GitHub every 24 hours or seven days from the last successful check, including a manual check. Restarting Zeph keeps that schedule. A first or overdue check runs about 45 seconds after launch. A failed check, including when offline, retries hourly while Zeph runs. You can also check manually when back online. An update waiting in memory is checked again after a restart. Background installation waits for the tray, closed Settings, no detected draft or dialog, and no active download. Finish uploads before minimizing. Both update paths verify the signed release metadata and installer SHA-256 before starting the installer. A small panel shows progress and confirms the installed version. Zeph keeps your local profile and settings. Zeph controls session renewal.
+With **Automatic updates** on, choose **Daily** (the default) or **Weekly** under **Check frequency**. Zeph checks GitHub every 24 hours or seven days from the last successful check, including a manual check. Restarting Zeph keeps that schedule unless Settings warns that the check time applies only to the current session. A first or overdue check runs about 45 seconds after launch. A failed check, including when offline, retries hourly while Zeph runs. You can also check manually when back online. An update waiting in memory is checked again after a restart. Background installation waits for the tray, closed Settings, no detected draft or dialog, and no active download. Paused and resumable downloads also delay both types of restart. Use **Zeph > Downloads** to resume or cancel them. Finish uploads before minimizing. Both update paths verify the signed release metadata and installer SHA-256 before starting the installer. A small panel shows progress and confirms the installed version. Zeph keeps your local profile and settings. Zeph controls session renewal.
 
 Only published stable releases trigger desktop updates. Firefox and Zen check for add-on updates separately. The desktop updater leaves the optional Windows 11 menu package alone. Run setup manually if you want to repair the installation or change the menu integration. Finish open drafts and transfers first.
 
@@ -100,6 +100,8 @@ Image sharing uses the image address. For an actual image file, save it first an
 
 ### Automatic browser updates
 
+**Open the inbox from the toolbar.** With add-on **2026.12.28.938** and the matching Windows app, click the toolbar icon to open or focus the desktop inbox. The local file count clears when the inbox is ready and in front. If a draft or sign-in screen is in the way, finish or dismiss it first. Hover over the icon for help if the number stays visible. Opening the inbox leaves account-wide **Mark all as read** up to you.
+
 **Already using 0.3.1 or earlier?** Update the Windows app first. In each browser profile that uses the add-on, run **Settings > Advanced > Browser add-on > Set up** once and approve the newer version. Keep your existing add-on installed. For a manual upgrade, choose the dated **.xpi** from the [release](https://github.com/thepick/zeph-companion/releases) using **Install Add-on From File**. New installs already include the GitHub update address.
 
 Starting with **2026.12.27.2149**, Firefox and Zen use the same [GitHub update file](https://raw.githubusercontent.com/thepick/zeph-companion/main/updates.json). Version **2026.12.28.825** enlarges the unread numbers on the toolbar to match the Windows tray. It keeps the startup reconnection fix from **2026.12.27.2215**. The browser checks for newer Mozilla-signed packages and verifies the published SHA-256. To control updates, press **Ctrl+Shift+A**, select **Zeph Companion** and check **Allow automatic updates**. Browser settings and workplace policy apply independently of the Windows app's switch. No extra Zeph device or GitHub login is needed. GitHub receives normal browser requests for the update file and package. The add-on gains no website permissions.
@@ -108,6 +110,7 @@ If you used the older tab-based add-on, install the new version from the updated
 
 ## Support and privacy
 
+- If an update reports a blocked installer, exit Zeph. Paste `%LOCALAPPDATA%\Programs\Zeph Companion Desktop` into File Explorer’s address bar. Move only **ZephUpdate.exe** to a separate backup folder without opening it. Leave **Zeph.exe** and **Profile** in place. Reopen Zeph and check for updates again.
 - If Explorer cannot pass files to Zeph, check whether you started Zeph as administrator. Choose **Exit Zeph** from the tray and reopen it normally from Start.
 - If alerts are missing, check **Settings > Notifications**, full-screen apps and the inbox title. The app recognizes English Zeph alert labels. Changes to Zeph’s site can affect detection.
 - The standalone app uses its own WebView2 profile. It does not import your browser logins. For incoming alerts, the desktop app checks Zeph’s existing real-time events and visible notifications. The desktop app uses event types and counts, and can include a filename if previews are on. It reads device names already loaded by Zeph to populate the destination list. The optional browser badge receives the file count. No filenames or message contents go to the badge.

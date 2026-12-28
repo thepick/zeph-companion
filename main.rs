@@ -47,6 +47,7 @@ extern "system" {
     fn SetDefaultDllDirectories(flags: u32) -> i32;
     fn open_target(file: W, args: W);
     fn desktop_launch(exe: W, args: W) -> i32;
+    fn forward_inbox(h: usize, message: u32) -> i32;
     fn forward_file(h: usize, file: W, len: u32, draft:i32) -> i32;
     fn take_selection(buf: *mut u16, cap: u32) -> i32;
 }
@@ -143,13 +144,25 @@ fn draft_value(bytes:&[u8])->Option<String>{
     let value=String::from_utf8(out).ok()?;
     (!value.trim().is_empty()).then_some(value)
 }
-fn handoff(text:&str)->bool{
+fn handoff(draft:Option<&str>)->bool{
     if location().join("stop").exists(){return false}
-    if instance()==0 && !cfg!(qa){open(&path(&exe()))}
+    if instance()==0 && (draft.is_none() || !cfg!(qa)){
+        // Firefox ends its native messaging job after the reply. The inbox must outlive it.
+        use std::os::windows::process::CommandExt;
+        use std::process::Stdio;
+        const CREATE_BREAKAWAY_FROM_JOB:u32=0x01000000;
+        if Command::new(exe()).arg("--open").creation_flags(CREATE_BREAKAWAY_FROM_JOB)
+            .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().is_err(){
+            return false;
+        }
+    }
     for _ in 0..60 {
         if location().join("stop").exists(){break}
         let h=instance();
         if h!=0 {
+            let Some(text)=draft else {
+                return unsafe{forward_inbox(h,OPEN)!=0};
+            };
             let buf=wide(text);
             return unsafe{forward_file(h,buf.as_ptr(),(buf.len()-1) as u32,1)!=0}
         }
@@ -174,7 +187,11 @@ fn native(args: &[String]) -> io::Result<()> {
     io::stdin().read_exact(&mut buf)?;
     let legacy=buf==b"\"watch\"";
     if !legacy && buf!=b"\"badge\"" {
-        let accepted=draft_value(&buf).is_some_and(|s|handoff(&s));
+        let accepted=if buf==b"\"open-inbox\"" {
+            handoff(None)
+        }else{
+            draft_value(&buf).is_some_and(|s|handoff(Some(&s)))
+        };
         let reply:&[u8]=if accepted{b"true"}else{b"false"};
         let mut o=io::stdout().lock();
         o.write_all(&(reply.len() as u32).to_le_bytes())?;

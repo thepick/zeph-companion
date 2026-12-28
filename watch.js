@@ -63,6 +63,13 @@
       });
       return;
     }
+    if(e.data==='open-inbox'){
+      if(navigator.onLine&&!busy()&&!preparing&&roster.current()&&
+         /^\/(notifications|settings|channels)(\/|$)/.test(location.pathname)&&
+         !document.querySelector('form:focus-within,textarea:focus,[contenteditable=true]:focus'))
+        replaceView(new URL('/',location.origin));
+      return;
+    }
     if(e.data?.zephPrefs!=='1')return;
     options=e.data;applyAppearance();
   });
@@ -570,7 +577,7 @@
   let incoming;
   function followFile(data){
     incoming=null;
-    if(!document.documentElement||!inStream()||data.channelId||
+    if(marking||!document.documentElement||!inStream()||data.channelId||
        typeof data.pushId!=='string'||!roster.current())return;
     const params=new URLSearchParams(location.search);
     if(params.get('q')||params.get('channel')||params.get('tab')==='channels'||
@@ -622,43 +629,75 @@
     }
   }
 
-  // Dismiss through Zeph's own Notifications action. It owns the request,
-  // rollback, cache and success/error toast. Never collect session tokens.
-  let marking;
-  function cancelStreamAction(e){
-    if(!e.isTrusted)return;
-    incoming=null;
-    marking=null;
+  // Use the same signed-in client and query cache as Zeph without switching views.
+  function streamContext(){
+    const bell=location.pathname==='/'&&streamBell();
+    const device=roster.current();
+    if(!bell||!device)return;
+    let node=fiber(bell),client,api,user;
+    for(let n=0;node&&n<100;n++,node=node.return){
+      const props=node.memoizedProps;
+      if(props?.client?.invalidateQueries)client=props.client;
+      const runtime=props?.runtime;
+      if(runtime?.httpClient&&runtime.userId&&runtime.deviceId===device){
+        api=runtime.httpClient;user=runtime.userId;
+      }
+    }
+    if(client&&user)
+      return {api,client,bell,key:JSON.stringify([user,device])};
   }
-  for(const type of ['pointerdown','keydown','wheel'])addEventListener(type,cancelStreamAction,true);
+  let marking=false;
+  for(const type of ['pointerdown','keydown','wheel'])addEventListener(type,e=>{
+    if(e.isTrusted)incoming=null;
+  },true);
+  function readError(message){
+    const hint=document.createElement('div');
+    hint.className='zc-read-error';hint.setAttribute('role','alert');
+    hint.textContent=message;
+    document.body.append(hint);
+    setTimeout(()=>hint.remove(),6000);
+  }
+  async function markRead(button){
+    if(marking||!button.isConnected||button.disabled||!inStream())return;
+    document.querySelector('.zc-read-error')?.remove();
+    const source=streamContext();
+    if(typeof source?.api.post!=='function'){
+      readError('Open Notifications to mark all as read.');
+      return;
+    }
+    incoming=null;
+    marking=true;
+    button.setAttribute('aria-busy','true');
+    button.setAttribute('aria-disabled','true');
+    const same=()=>{
+      if(location.pathname==='/')return source.key===streamContext()?.key;
+      if(location.pathname==='/login')return false;
+      const user=source.client.getQueryData?.(['auth','me'])?.userId;
+      return !!user&&source.key===JSON.stringify([user,roster.current()]);
+    };
+    let saved=false;
+    try{
+      const result=await source.api.post('/pushes/dismiss-all',{});
+      if(!same())return;
+      const stamp=result?.data?.dismissedAllAt;
+      if(typeof stamp!=='string'||!Number.isFinite(Date.parse(stamp)))throw Error();
+      saved=true;
+      // The account query updates Zeph’s read cutoff. Keep newer arrivals intact.
+      await Promise.all([['auth','me'],['pushes']].map(queryKey=>
+        source.client.invalidateQueries({queryKey},{throwOnError:true})));
+    }catch{
+      if(same())readError(saved?'Marked as read. Reload Zeph to refresh the list.':
+        'Couldn’t confirm Mark all as read. Check Notifications and try again.');
+    }finally{
+      marking=false;
+      button.removeAttribute('aria-busy');
+      button.removeAttribute('aria-disabled');
+      streamActions();
+    }
+  }
   function streamActions(){
     if(!document.documentElement)return;
     revealFile();
-    if(marking){
-      const job=marking;
-      if(job.owner!==roster.current()||busy()||history.state?.idx!==job.index){
-        marking=null;
-      }else if(location.pathname==='/notifications'&&!job.returning){
-        if(!navigator.onLine||Date.now()>=job.until){
-          job.failed=job.returning=true;
-          replaceView(job.url);
-          return;
-        }
-        const heading=Array.from(document.querySelectorAll('h1'))
-          .find(el=>el.textContent.trim()==='Notifications'&&el.getClientRects().length);
-        const row=heading?.closest('header')?heading.parentElement:heading?.parentElement.parentElement;
-        const action=Array.from(row?.querySelectorAll(':scope > button')||[])
-          .find(b=>b.textContent.trim()==='Mark all read');
-        if(action&&!action.disabled&&action.getClientRects().length){
-          job.returning=true;
-          action.click();
-          replaceView(job.url);
-        }
-        return;
-      }else if(location.href!==job.url||Date.now()>job.until+1000){
-        marking=null;
-      }
-    }
     if(location.pathname!=='/')return;
     const bell=streamBell();
     if(!bell)return;
@@ -670,33 +709,12 @@
       button.title='Mark all as read';button.setAttribute('aria-label',button.title);
       button.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 12 5 5L17 6M12 16l2 2 9-10"/></svg><span>Mark all as read</span>';
       button.addEventListener('click',e=>{
-        if(!e.isTrusted||marking||!inStream()||!roster.current()||!Number.isInteger(history.state?.idx))return;
-        marking={owner:roster.current(),url:location.href,index:history.state.idx,
-          scroll:(bell.closest('.zc-stream')||document.scrollingElement).scrollTop,until:Date.now()+5000};
-        button.disabled=true;
-        const view=new URL('/notifications',location.origin);
-        const id=new URLSearchParams(location.search).get('pushId');
-        if(id)view.searchParams.set('pushId',id);
-        replaceView(view);
-        setTimeout(streamActions,5100);
+        if(e.isTrusted&&e.detail<=1)markRead(button);
       });
       bell.parentElement.before(button);
     }
-    if(marking?.returning&&marking.url===location.href){
-      const stream=bell.closest('.zc-stream')||document.scrollingElement;
-      stream.scrollTop=marking.scroll;
-      if(marking.failed){
-        const hint=document.createElement('div');
-        hint.setAttribute('role','alert');
-        hint.textContent='Couldn’t mark all as read. Check Notifications and try again.';
-        hint.style.cssText='font-size:13px;padding-block:6px;color:hsl(var(--foreground))';
-        line.after(hint);
-        setTimeout(()=>hint.remove(),6000);
-      }
-      marking=null;
-      if(bell.getClientRects().length)bell.focus({preventScroll:true});
-    }
-    const disabled=!!marking||!navigator.onLine||!bell.querySelector('span');
+    const disabled=!navigator.onLine||!bell.querySelector('span');
+    if(disabled&&document.activeElement===button)bell.focus({preventScroll:true});
     if(button.disabled!==disabled)button.disabled=disabled;
   }
   // Direct Streams only. Reuse the feed's own client and Query cache, as
@@ -707,20 +725,9 @@
     const direct=item=>item&&!item.channelId&&!/^agent\./.test(item.type)&&valid(item.pushId);
     let key='',hidden=new Set(),modal,redirect='';
     function feed(){
-      const bell=location.pathname==='/'&&streamBell();
-      const device=roster.current();
-      if(!bell||!device)return;
-      let node=fiber(bell),client,api,user;
-      for(let n=0;node&&n<100;n++,node=node.return){
-        const props=node.memoizedProps;
-        if(props?.client?.invalidateQueries)client=props.client;
-        const runtime=props?.runtime;
-        if(runtime?.httpClient&&runtime.userId&&runtime.deviceId===device){
-          api=runtime.httpClient;user=runtime.userId;
-        }
-      }
-      if(client&&user&&typeof api.get==='function'&&typeof api.del==='function')
-        return {api,client,bell,key:'zeph-companion.hidden.'+JSON.stringify([user,device])};
+      const source=streamContext();
+      if(source&&typeof source.api.get==='function'&&typeof source.api.del==='function')
+        return {...source,key:'zeph-companion.hidden.'+source.key};
     }
     function save(ids){
       if(!key)throw Error();
@@ -921,7 +928,8 @@
       for(const card of document.querySelectorAll(cardSel)){
         const id=cardKey(card);
         const row=card.querySelector(':scope > button[data-list-item],:scope > button[data-zc-row]');
-        if(!valid(id)||!row)continue;
+        const existing=card.querySelector(':scope > .zc-trash');
+        if(!valid(id)||!row){existing?.remove();continue;}
         const hide=hidden.has(id);
         card.classList.toggle('zc-hidden',hide);
         if(hide&&row.hasAttribute('data-list-item')){
@@ -929,11 +937,15 @@
         }else if(!hide&&row.hasAttribute('data-zc-row')){
           row.removeAttribute('data-zc-row');row.setAttribute('data-list-item','true');
         }
-        if(hide||card.querySelector(':scope > .zc-trash'))continue;
+        if(hide||!postFor(card,id)){existing?.remove();continue;}
+        if(existing?.dataset.post===id)continue;
+        existing?.remove();
         const trash=button('','zc-trash',b=>{
-          const post=postFor(card);
-          if(direct(post)&&cardKey(card)===post.pushId)open(b,post);
+          if(cardKey(card)!==id)return;
+          const post=postFor(card,id);
+          if(post)open(b,post);
         });
+        trash.dataset.post=id;
         trash.title='Remove post';trash.setAttribute('aria-label','Remove post');
         trash.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>';
         card.append(trash);
@@ -949,11 +961,11 @@
       }else if(!none&&hint)hint.remove();
       selectNext(hidden);
     }
-    function postFor(card){
+    function postFor(card,id){
       let n=fiber(card);
       for(let i=0;n&&i<10;i++,n=n.return){
         const post=n.memoizedProps?.item;
-        if(post?.pushId===cardKey(card))return post;
+        if(post?.pushId===id)return direct(post)?post:null;
       }
     }
     window.matchMedia?.('(min-width:768px)').addEventListener('change',sync);
@@ -1057,7 +1069,8 @@
       .zc-mark-read {display:flex;margin-left:auto;align-self:center;align-items:center;justify-content:center;min-height:36px;min-width:36px;padding-inline:5px;white-space:nowrap;color:hsl(var(--primary));font-size:12px;font-weight:600;border-radius:var(--zc-control)}
       .zc-mark-read:enabled:hover {background:hsl(var(--surface-high))}
       .zc-mark-read:focus-visible {outline:2px solid hsl(var(--ring));outline-offset:1px}
-      .zc-mark-read:disabled {color:hsl(var(--muted-foreground));opacity:.65;cursor:default}
+      .zc-read-error {position:fixed;z-index:2147483646;bottom:16px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 32px);width:max-content;padding:10px 14px;border:1px solid hsl(var(--border));border-radius:var(--zc-control);font-size:13px;background:hsl(var(--card));color:hsl(var(--foreground))}
+      .zc-mark-read:disabled,.zc-mark-read[aria-busy] {color:hsl(var(--muted-foreground));opacity:.65;cursor:default}
       .zc-mark-read svg {display:none}
       .zc-arrival {outline:2px solid hsl(var(--primary));outline-offset:-2px}
       @container zcstream (max-width:374px) {

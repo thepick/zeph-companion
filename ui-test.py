@@ -65,6 +65,14 @@ with sync_playwright() as pw:
     page.evaluate("displayUpdate({updates:'1',weekly:'1',checkedAt:'1800000000',checkDue:'1800003600',retryCheck:'1'})")
     assert 'Retry' in hint.inner_text() and 'Last attempt' in hint.inner_text()
     for auto in ['0','1']:
+     page.evaluate("auto=>displayUpdate({saved:false,updates:auto,dark:auto,scheduleUnsaved:'1',checkDue:'1800604800'})",auto)
+     assert 'this session only' in page.locator('#hint-checkUpdate').inner_text()
+     assert check.is_enabled()
+     assert page.locator('#hint-checkUpdate').evaluate("e=>e.scrollWidth<=e.clientWidth")
+     page.screenshot(path=f'unsaved-{w}-{auto}.png')
+     page.evaluate("auto=>displayUpdate({updates:auto,scheduleUnsaved:'0'})",auto)
+     assert 'this session only' not in page.locator('#hint-checkUpdate').inner_text()
+    for auto in ['0','1']:
      page.evaluate("auto=>displayUpdate({updates:auto})",auto)
      assert frequency.is_disabled()==(auto=='0')
      assert check.inner_text()=='Check for updates'

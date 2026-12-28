@@ -1,6 +1,8 @@
 use super::*;
 use std::cell::RefCell;
-use std::os::windows::fs::OpenOptionsExt;
+use std::io::{Seek, SeekFrom};
+use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+use std::os::windows::ffi::OsStrExt;
 use std::process::Child;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -10,6 +12,10 @@ const ROOT: &str = "/thepick/zeph-companion/releases";
 const SIGNATURE: usize = 384;
 const LIMIT: usize = 32 * 1024 * 1024;
 const STAGE: &str = "ZephUpdate.exe";
+const BLOCKED: &str = r"Update blocked. Exit Zeph. In %LOCALAPPDATA%\Programs\Zeph Companion Desktop, move ZephUpdate.exe to a backup folder without opening it. Reopen Zeph and check again.";
+extern "system" {
+    fn MoveFileW(from: W, to: W) -> i32;
+}
 const RETRY: u64 = 3600;
 const DAY: u64 = 24 * RETRY;
 pub const CHECK_FILE: &str = "update-check";
@@ -32,7 +38,7 @@ extern "C" {
     fn update_status(text: W, checking: i32, available: i32, notes: W);
     fn update_enabled() -> i32;
     fn update_weekly() -> i32;
-    fn update_timing(checked: u64, due: u64, retry: i32);
+    fn update_timing(checked: u64, due: u64, retry: i32, unsaved: i32);
 }
 
 fn get(path: &str, cap: usize) -> Check<Vec<u8>> {
@@ -174,13 +180,17 @@ fn package(mut pkg: Package, download: impl Fn(&str, usize) -> Check<Vec<u8>>) -
     Ok(pkg)
 }
 
-// Only clean up our own staged copy. A preexisting, unrelated file must block staging.
-fn remove_matching(file: &Path, expected: &[u8]) {
-    if fs::metadata(file).is_ok_and(|m| m.len() == expected.len() as u64)
-        && fs::read(file).is_ok_and(|data| data == expected)
+// Leave unfamiliar files and redirected paths alone, even after a failed launch.
+fn regular(file: &Path) -> bool {
+    fs::symlink_metadata(file).is_ok_and(|m| m.is_file() && m.file_attributes() & 0x400 == 0)
+}
+fn remove_matching(file: &Path, hash: &str) -> bool {
+    if regular(file) && fs::metadata(file).is_ok_and(|m| m.len() <= LIMIT as u64)
+        && fs::read(file).is_ok_and(|bytes| digest(&bytes).ok().as_deref() == Some(hash))
     {
-        let _ = fs::remove_file(file);
+        return fs::remove_file(file).is_ok();
     }
+    true
 }
 const FAILED_STAGE: &str = "failed-update";
 pub fn record_failure(bytes: &[u8]) {
@@ -193,61 +203,69 @@ pub fn cleanup_pending() {
     if marker.is_file() {
         let file = stage();
         if let Ok(hash) = fs::read_to_string(&marker) {
-            if fs::metadata(&file).is_ok_and(|m| m.len() <= LIMIT as u64)
-                && fs::read(&file).is_ok_and(|b| digest(&b).ok().as_ref() == Some(&hash))
-            {
-                if fs::remove_file(&file).is_err() {
-                    return;
-                }
+            if !remove_matching(&file, &hash) {
+                return;
             }
         }
         let _ = fs::remove_file(marker);
     }
     let file = stage();
-    if file.is_file() {
-        if let Ok(bytes) = fs::read(exe()) {
-            remove_matching(&file, &bytes);
+    if let (Ok(staged), Ok(installed)) = (fs::symlink_metadata(&file), fs::metadata(exe())) {
+        if staged.len() == installed.len() && regular(&file) {
+            if let Ok(bytes) = fs::read(exe()) {
+                if let Ok(hash) = digest(&bytes) {
+                    remove_matching(&file, &hash);
+                }
+            }
         }
     }
 }
 pub fn stage() -> PathBuf {
     location().join(STAGE)
 }
-fn launch(p: &Package) -> io::Result<Child> {
-    let file = stage();
-    remove_matching(&file, &p.bytes);
-    let mut out = fs::OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .share_mode(0)
-        .open(&file)?;
-    let run = || {
-        out.write_all(&p.bytes)?;
-        out.sync_all()?;
+fn verify_disk(file: &mut fs::File, hash: &str) -> Check<()> {
+    let mut bytes = Vec::new();
+    file.take((LIMIT + 1) as u64).read_to_end(&mut bytes).map_err(|_| FAILED)?;
+    if digest(&bytes)? != hash { return Err(INVALID); }
+    Ok(())
+}
+fn publish(p: &Package, file: &Path) -> Check<()> {
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| FAILED)?.as_nanos();
+    let tmp = file.with_extension(format!("{}-{stamp}.tmp", std::process::id()));
+    let mut out = fs::OpenOptions::new().create_new(true).read(true).write(true)
+        .share_mode(0).open(&tmp).map_err(|_| FAILED)?;
+    let write = || {
+        out.write_all(&p.bytes).and_then(|_| out.sync_all())
+            .and_then(|_| out.seek(SeekFrom::Start(0))).map_err(|_| FAILED)?;
+        verify_disk(&mut out, &p.hash)?;
         drop(out);
-        // Hold a read-only lock across the final disk check and process creation.
-        let mut lock = fs::OpenOptions::new()
-            .read(true)
-            .share_mode(1)
-            .open(&file)?;
-        let mut bytes = Vec::new();
-        (&mut lock)
-            .take((LIMIT + 1) as u64)
-            .read_to_end(&mut bytes)?;
-        if digest(&bytes).ok().as_ref() != Some(&p.hash) {
-            return Err(io::Error::other(INVALID));
+        // Same directory, no replacement even if another file appeared during the write.
+        let wide_path = |path: &Path| path.as_os_str().encode_wide().chain(Some(0)).collect::<Vec<_>>();
+        if unsafe { MoveFileW(wide_path(&tmp).as_ptr(), wide_path(file).as_ptr()) } == 0 {
+            return Err(if fs::symlink_metadata(file).is_ok() { BLOCKED } else { FAILED });
         }
-        Command::new(file)
-            .arg("--auto-update")
-            .arg(VERSION)
-            .current_dir(location())
-            .spawn()
+        Ok(())
     };
-    let result = run();
-    if result.is_err() {
-        let _ = fs::remove_file(stage());
-    }
+    let result = write();
+    if result.is_err() { let _ = fs::remove_file(tmp); }
     result
+}
+fn prepare(p: &Package) -> Check<fs::File> {
+    let file = stage();
+    if matches!(fs::symlink_metadata(&file), Err(e) if e.kind()==io::ErrorKind::NotFound) {
+        publish(p, &file)?;
+    }
+    // A crash after publication may have left the exact package ready to reuse.
+    if !regular(&file) { return Err(BLOCKED); }
+    let mut lock = fs::OpenOptions::new().read(true).share_mode(1).open(&file).map_err(|_| FAILED)?;
+    verify_disk(&mut lock, &p.hash).map_err(|error| if error == INVALID { BLOCKED } else { error })?;
+    Ok(lock)
+}
+fn launch(p: &Package) -> Check<Child> {
+    // Keep the verified file locked against writes and replacement through process creation.
+    let _lock = prepare(p)?;
+    Command::new(stage()).arg("--auto-update").arg(VERSION)
+        .current_dir(location()).spawn().map_err(|_| FAILED)
 }
 fn clock() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
@@ -273,6 +291,16 @@ fn schedule(record: &str, now: u64, weekly: bool, startup: bool) -> (u64, u64, b
     }
     (0, earliest, false)
 }
+thread_local! {
+    // Preference changes must not resurrect an older disk record after a failed write.
+    static UNSAVED: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+fn forget_check() {
+    let failed = matches!(fs::remove_file(location().join(CHECK_FILE)),
+        Err(e) if e.kind() != io::ErrorKind::NotFound);
+    UNSAVED.set(failed.then(String::new));
+    unsafe { update_timing(0, 0, 0, failed as i32) };
+}
 fn next_check(startup: bool, result: Option<bool>) -> u64 {
     let file = location().join(CHECK_FILE);
     let now = clock();
@@ -280,13 +308,16 @@ fn next_check(startup: bool, result: Option<bool>) -> u64 {
         Some(success) => {
             let tag = if success { "ok" } else { "retry" };
             let record = format!("{VERSION} {tag} {now}");
-            let _ = install::save(&file, record.as_bytes());
+            let failed = install::save(&file, record.as_bytes()).is_err();
+            UNSAVED.set(failed.then(|| record.clone()));
             record
         }
-        None => fs::read_to_string(file).unwrap_or_default(),
+        None => UNSAVED.with_borrow(Clone::clone)
+            .unwrap_or_else(|| fs::read_to_string(file).unwrap_or_default()),
     };
     let (at, due, retry) = schedule(&record, now, unsafe { update_weekly() != 0 }, startup);
-    unsafe { update_timing(at, due, retry as i32) };
+    let unsaved = UNSAVED.with_borrow(Option::is_some);
+    unsafe { update_timing(at, due, retry as i32, unsaved as i32) };
     due
 }
 fn retry(state: &mut State, message: &str) {
@@ -298,7 +329,7 @@ enum State {
     Checking(thread::JoinHandle<Check<Option<Package>>>),
     Ready(Package, u64),
     Downloading(thread::JoinHandle<Check<Package>>),
-    Installing { child: Child, requested: bool },
+    Installing { child: Child, requested: bool, hash: String },
 }
 thread_local! {
     static TASK: RefCell<State> = RefCell::new(State::Idle(next_check(true, None)));
@@ -316,12 +347,10 @@ fn available(s: &str, pkg: &Package) {
 fn install(state: &mut State, pkg: Package, requested: bool) {
     match launch(&pkg) {
         Ok(child) => {
-            *state = State::Installing { child, requested };
+            *state = State::Installing { child, requested, hash: pkg.hash };
             status("Installing the update and restarting Zeph…", true);
         }
-        Err(_) => {
-            retry(state, FAILED);
-        }
+        Err(message) => retry(state, message),
     }
 }
 fn blocked(pkg: &Package) {
@@ -393,7 +422,7 @@ pub fn requested_by(pid: usize) -> Option<bool> {
     TASK.with(|task| {
         let state = task.try_borrow().ok()?;
         match &*state {
-            State::Installing { child, requested } if child.id() as usize == pid => Some(*requested),
+            State::Installing { child, requested, .. } if child.id() as usize == pid => Some(*requested),
             _ => None,
         }
     })
@@ -423,7 +452,7 @@ pub fn tick(quiet: bool, safe: bool) {
                     Ok(None)=>{*state=State::Idle(next_check(false,Some(true)));status("You’re up to date.",false)},
                     Ok(Some(pkg))=>{
                         // The installer lives in memory only. Redetect it on restart.
-                        let _=fs::remove_file(location().join(CHECK_FILE));
+                        forget_check();
                         available(&format!("Version {} is available. Zeph will restart for you.",pkg.version), &pkg);
                         *state=State::Ready(pkg,now);
                     }
@@ -446,9 +475,9 @@ pub fn tick(quiet: bool, safe: bool) {
                     Err(e)=>retry(state,e),
                 }
             },
-            State::Installing {child,..}=>{
+            State::Installing {child,hash,..}=>{
                 if matches!(child.try_wait(),Ok(None)){return;}
-                let _=fs::remove_file(stage());
+                remove_matching(&stage(),hash);
                 retry(state,"Update postponed. Check again when Zeph is idle.")
             },
             _=>{}

@@ -252,7 +252,9 @@ function sync(){
   const hint=$('#hint-checkUpdate');
   hint.setAttribute('role','status');
   const note=s.updateText||(s.updates==='0'?'Automatic updates are off.':'');
-  const line=ready?note:['Version '+s.version,note].filter(Boolean).join(' · ');
+  const warning=s.scheduleUnsaved==='1'?'Couldn’t save the update schedule. It applies to this session only.':'';
+  const line=[ready?'':'Version '+s.version,note,warning].filter(Boolean).join(' · ');
+  hint.classList.toggle('warning',!!warning);
   const notes=$('#whatsNew'),text=ready?s.updateNotes||'':'';
   if(notes.dataset.text!==text){
    notes.dataset.text=text;

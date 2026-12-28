@@ -54,6 +54,36 @@ with sync_playwright() as pw:
     def click(label):
         page.get_by_role('button', name=label, exact=True).click()
     trash=page.locator('.zc-trash')
+    card=page.locator('article').first
+    button=card.locator('.zc-trash')
+    button.wait_for(state='attached')
+    card.evaluate("""el=>{
+      const fiber=el.__reactFiber$fixture;
+      fiber.key='replacement';
+      fiber.memoizedProps.item={...posts[0],pushId:fiber.key};
+      el.querySelector('.zc-trash').click();
+      dispatchEvent(new Event('online'));
+    }""")
+    assert not page.locator('dialog[open]').count() and not page.evaluate('removed')
+    assert button.get_attribute('data-post')=='replacement'
+    card.evaluate("""el=>{
+      el.__reactFiber$fixture.key='first';
+      el.__reactFiber$fixture.memoizedProps.item=posts[0];
+      dispatchEvent(new Event('online'));
+    }""")
+    for item in [{'channelId':'team'}, {'type':'agent.command'}, {'pushId':'stale'}]:
+        card.evaluate('''(el,change)=>{
+          el.__reactFiber$fixture.memoizedProps.item={...posts[0],...change};
+          el.querySelector('.zc-trash').click();
+          dispatchEvent(new Event('online'));
+        }''',item)
+        assert not button.count() and not page.locator('dialog[open]').count()
+        assert not page.evaluate('removed')
+        card.evaluate('''el=>{
+          el.__reactFiber$fixture.memoizedProps.item=posts[0];
+          dispatchEvent(new Event('online'));
+        }''')
+        assert button.count()==1
     trash.last.click()
     click('Delete from Zeph…')
     page.keyboard.press('Escape')

@@ -26,6 +26,31 @@ try:
  wait(lambda:'front=0' in prefs.read_text(encoding='utf-16-le') and (root/'menu-disabled').exists())
  server=r'Classes\CLSID\{0abc4f43-32bb-4479-a97a-f8b5f4618022}\LocalServer32'
  assert not reg(server,'')
+ # Deny replacement of the preferences file without changing its contents.
+ import win32file
+ signal(h,4)
+ wait(lambda:not reg(runkey,name))
+ before=prefs.read_bytes()
+ lock=win32file.CreateFile(str(prefs),win32file.GENERIC_READ,win32file.FILE_SHARE_READ,
+                          None,win32file.OPEN_EXISTING,0,None)
+ try:
+  signal(h,84)
+  confirm=wait(lambda:window(p.pid))
+  assert 'Reset Zeph' in w.GetWindowText(confirm)
+  w.PostMessage(confirm,273,6,0)
+  wait(lambda:not w.IsWindow(confirm))
+  stop(h,p)
+ finally:
+  lock.Close()
+ h,p=launch('--startup',False)
+ assert prefs.read_bytes()==before and not reg(runkey,name)
+ assert (root/'menu-disabled').exists() and not reg(server,'')
+ print('Blocked reset left startup, Explorer and preferences unchanged')
+ signal(h,4)
+ wait(lambda:reg(runkey,name))
+ signal(h,13)
+ panel=wait(lambda:w.FindWindow("ZephCompanion.Settings",None))
+ time.sleep(2)
  signal(h,74)
  wait(lambda:reg(server,'') and 'front=1' in prefs.read_text(encoding='utf-16-le'))
  signal(h,75)

@@ -71,6 +71,12 @@ static bool peer(HWND window){
  DWORD n=GetModuleFileNameW(nullptr,self,_countof(self));
  return n&&n<_countof(self)&&installed_window(window,self);
 }
+API BOOL forward_inbox(HWND receiver,UINT message){
+ if(!peer(receiver))return FALSE;
+ DWORD pid=0;GetWindowThreadProcessId(receiver,&pid);AllowSetForegroundWindow(pid);
+ DWORD_PTR accepted=0;
+ return SendMessageTimeoutW(receiver,message,1,0,SMTO_ABORTIFHUNG|SMTO_BLOCK,4000,&accepted)&&accepted==1;
+}
 constexpr ULONG_PTR share_id=0x5A46494C;
 constexpr ULONG_PTR draft_id=0x5A545854;
 API BOOL forward_file(HWND receiver,LPCWSTR file,UINT length,BOOL draft){

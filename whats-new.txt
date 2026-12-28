@@ -1,2 +1,3 @@
-Unread numbers are larger and easier to read in the Windows tray.
-The optional Firefox and Zen add-on now shows the same larger numbers.
+Mark all as read keeps your place in Streams.
+Click the Firefox or Zen toolbar icon to open the Windows inbox. The local file count clears when the inbox is in front.
+Resumed downloads now block update restarts. Updates recover better after interruptions, and Settings reports when changes could not be saved.

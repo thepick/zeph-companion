@@ -13,6 +13,7 @@ extern "system" {
     fn focus_download();
     fn show_downloads() -> i32;
     fn navigate();
+    fn open_inbox();
     fn draft_text(value:W)->i32;
     fn receive_file(sender: usize, payload: isize, output: *mut u16) -> i32;
     fn KillTimer(w: usize, id: usize) -> i32;
@@ -236,6 +237,7 @@ unsafe fn title(w: usize, text: &'static str) {
 }
 unsafe fn read(w: usize) {
     if STATE.get() == "Inbox open"
+        && !OCCUPIED.get() && !drafting() && FILE.with_borrow(Option::is_none)
         && pending().exists()
         && IsWindowVisible(w) != 0
         && IsIconic(w) == 0
@@ -257,6 +259,9 @@ unsafe fn show_selection(w: usize) {
         if IsWindowVisible(w)==0 { ShowWindow(w,4); }
         return;
     }
+    activate(w);
+}
+unsafe fn activate(w: usize) {
     // Explorer may still own its popup when the COM selection reaches us.
     SHARE_FROM.set(GetForegroundWindow());
     show(w);
@@ -328,7 +333,7 @@ unsafe fn dispatch(w: usize, id: usize) -> Res<()> {
   10=>{if dialog("Open Zeph in your default browser? This is a separate session. Signing in there won’t connect the desktop app or enable tray alerts.",0x24)==6{open("https://app.zeph.to/")}},
   #[cfg(qa)] 71=>simulate(),
   #[cfg(qa)] 73=>simulated_inbox(),
-    #[cfg(qa)] 74..=83=>test_panel(id as i32),
+    #[cfg(qa)] 74..=84=>test_panel(id as i32),
 
   _=>{}
  }
@@ -433,6 +438,13 @@ unsafe extern "system" fn proc(w: usize, m: u32, a: usize, b: isize) -> isize {
                 DestroyMenu(m);
             }
             _ => {}
+        },
+        OPEN if a==1 => {
+            activate(w);
+            if STATE.get()=="Zeph open" && !OCCUPIED.get() && !drafting() && FILE.with_borrow(Option::is_none) {
+                open_inbox();
+            }
+            return (IsWindowVisible(w)!=0 && IsIconic(w)==0) as isize
         },
         OPEN => show(w),
         SETUP_STATUS => return match (VIEW_READY.get(), IsWindowVisible(w) != 0, TRAY.get()) {

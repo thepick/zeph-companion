@@ -83,7 +83,7 @@ wstring folder(){
 void msg(const wstring& s){if(ready&&ui)ui->PostWebMessageAsJson(json({{L"msg",s}}).c_str());}
 wstring updateText,updateNotes;
 unsigned long long checkedAt=0,checkDue=0;
-bool retryCheck=false;
+bool retryCheck=false,scheduleUnsaved=false;
 bool checking=false,updateAvailable=false;
 bool showAddon=false;
 void failedSave(const wstring& key){
@@ -95,6 +95,7 @@ void snapshot(bool saved=false){
  data[L"checkedAt"]=std::to_wstring(checkedAt);
  data[L"checkDue"]=std::to_wstring(checkDue);
  data[L"retryCheck"]=retryCheck?L"1":L"0";
+ data[L"scheduleUnsaved"]=scheduleUnsaved?L"1":L"0";
  data[L"updateNotes"]=updateNotes;
  data[L"updateText"]=updateText;data[L"checking"]=checking?L"1":L"0";
  data[L"updateAvailable"]=updateAvailable?L"1":L"0";
@@ -121,7 +122,7 @@ void sync(){
  for(auto k:{L"highlight",L"feedImages",L"auto",L"recipient",L"remember",L"last",L"preview",L"complete"})data[k]=opt[k];
  web->PostWebMessageAsJson(json(data).c_str());
 }
-void changed(){sync();snapshot(true);event(16);}
+void changed(bool saved=true){sync();snapshot(saved);event(16);}
 void set(const wstring& key,const wstring& val){
  if(!valid(key,val)){snapshot();failedSave(key);return;}
  auto old=opt;
@@ -209,12 +210,13 @@ void action(const wstring& s){
  else if(s==L"action:repair"){msg(L"Checking the Explorer command…");if(pref_command(5,0))msg(L"Send to Zeph is enabled.");snapshot();}
  else if(s==L"action:reset"){
   if(MessageBoxW(wnd,L"Restore the default settings for this PC? Your sign-in, files and browser extensions will stay in place.",L"Reset Zeph Companion settings",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES){
-   if(!pref_command(6,0)){snapshot();return;}
    auto old=opt;opt=defaults;
-   if(!persist()){opt=old;snapshot();msg(L"Could not save all defaults.");return;}
+   if(!persist()){opt=old;snapshot();msg(L"Could not save defaults. No settings changed.");return;}
    if(old[L"updates"]!=opt[L"updates"])pref_command(12,on(L"updates"));
    else if(old[L"weekly"]!=opt[L"weekly"])pref_command(14,0);
-   changed();msg(L"Default settings restored.");
+   bool windowsOk=pref_command(6,0)!=0;
+   changed(false);
+   msg(windowsOk?L"Default settings restored.":L"Could not reset all Windows options. App defaults were saved. Check General.");
   }
  }
  else if(s==L"action:zen")pref_command(7,0);
@@ -259,7 +261,8 @@ API void connection_status(LPCWSTR text){prefs::connection(text);}
 API void refresh_options(){prefs::sync();prefs::snapshot();}
 
 API BOOL update_weekly(){return prefs::on(L"weekly");}
-API void update_timing(unsigned long long checked,unsigned long long due,BOOL retry){
+API void update_timing(unsigned long long checked,unsigned long long due,BOOL retry,BOOL unsaved){
+ prefs::scheduleUnsaved=unsaved;
  prefs::checkedAt=checked;prefs::checkDue=due;prefs::retryCheck=retry;
 }
 API BOOL update_enabled(){return prefs::on(L"updates");}

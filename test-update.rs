@@ -13,19 +13,115 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }
 fn location() -> PathBuf {
-    panic!("No installation during verification")
+    env::temp_dir().join(format!("zeph-verifier-{}", std::process::id()))
 }
 fn exe() -> PathBuf {
-    panic!("No installation during verification")
+    location().join("Zeph.exe")
 }
 mod install {
-    pub fn save(_: &std::path::Path, _: &[u8]) -> Result<(), String> {
-        panic!("No installation during verification")
+    pub fn save(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+        assert_eq!(path, super::location().join(super::updates::CHECK_FILE));
+        std::fs::write(path, bytes).map_err(|e| e.to_string())
     }
+}
+#[no_mangle]
+extern "C" fn update_weekly() -> i32 { 1 }
+thread_local! {
+    static TIMING: std::cell::Cell<(u64,u64,i32,i32)> = const { std::cell::Cell::new((0,0,0,0)) };
+}
+#[no_mangle]
+extern "C" fn update_timing(at: u64, due: u64, retry: i32, unsaved: i32) {
+    TIMING.set((at,due,retry,unsaved));
 }
 mod updates {
     include!("updates.rs");
+    fn recovery() {
+        fs::create_dir(location()).unwrap();
+        fs::write(exe(), b"installed").unwrap();
+        let profile = location().join("Profile");
+        fs::create_dir(&profile).unwrap();
+        fs::write(profile.join("sentinel"), b"keep").unwrap();
+        let mut pkg = Package {
+            version: VERSION.into(), notes: String::new(),
+            bytes: b"example update".to_vec(), hash: digest(b"example update").unwrap(),
+        };
+        let stale = location().join("ZephUpdate.stale.tmp");
+        fs::write(&stale, b"partial").unwrap();
+        for other in [b"exam".as_slice(), b"other release", b"unrelated", b""] {
+            fs::write(stage(), other).unwrap();
+            cleanup_pending();
+            for _ in 0..2 {
+                assert!(matches!(prepare(&pkg), Err(BLOCKED)));
+                assert_eq!(fs::read(stage()).unwrap(), other);
+            }
+        }
+        assert_eq!(publish(&pkg, &stage()), Err(BLOCKED));
+        assert_eq!(fs::read(stage()).unwrap(), b"");
+        fs::remove_file(stage()).unwrap();
+        pkg.bytes[0] ^= 1;
+        assert!(prepare(&pkg).is_err() && !stage().exists());
+        pkg.bytes[0] ^= 1;
+        drop(prepare(&pkg).unwrap());
+        {
+            let busy = fs::OpenOptions::new().read(true).share_mode(0).open(stage()).unwrap();
+            assert!(matches!(prepare(&pkg), Err(FAILED)));
+            drop(busy);
+        }
+        for _ in 0..2 {
+            let lock = prepare(&pkg).unwrap();
+            assert_eq!(fs::read(stage()).unwrap(), pkg.bytes);
+            assert!(fs::write(stage(), b"changed").is_err());
+            assert!(fs::remove_file(stage()).is_err());
+            drop(lock);
+        }
+        let other = Package {
+            version: "2099.01.01.0000".into(), notes: String::new(),
+            bytes: b"later build".to_vec(), hash: digest(b"later build").unwrap(),
+        };
+        assert!(matches!(prepare(&other), Err(BLOCKED)));
+        assert_eq!(fs::read(stage()).unwrap(), pkg.bytes);
+        fs::rename(stage(), location().join("backup")).unwrap();
+        drop(prepare(&other).unwrap());
+        assert_eq!(fs::read(stage()).unwrap(), other.bytes);
+        assert_eq!(fs::read(location().join("backup")).unwrap(), pkg.bytes);
+        assert_eq!(fs::read(&stale).unwrap(), b"partial");
+        assert_eq!(fs::read(profile.join("sentinel")).unwrap(), b"keep");
+        assert_eq!(fs::read(exe()).unwrap(), b"installed");
+        println!("PASS no-clobber staging, bad hash, stale temp, retry, launch lock and profile");
+
+        let file = location().join(CHECK_FILE);
+        fs::create_dir(&file).unwrap();
+        next_check(false, Some(true));
+        let (at, due, _, unsaved) = TIMING.get();
+        assert_eq!((due, unsaved), (at + 604800, 1));
+        fs::remove_dir(&file).unwrap();
+        let old = format!("{VERSION} ok {}", at - 1000);
+        fs::write(&file, &old).unwrap();
+        let lock = fs::OpenOptions::new().read(true).share_mode(1).open(&file).unwrap();
+        next_check(false, Some(false));
+        let (attempt, retry, _, unsaved) = TIMING.get();
+        assert_eq!((retry, unsaved), (attempt + 3600, 1));
+        assert_eq!(next_check(false, None), retry);
+        assert_eq!(fs::read_to_string(&file).unwrap(), old);
+        forget_check();
+        assert_eq!(TIMING.get(), (0, 0, 0, 1));
+        assert!(next_check(false, None) <= clock());
+        assert_eq!(TIMING.get().3, 1);
+        assert_eq!(fs::read_to_string(&file).unwrap(), old);
+        drop(lock);
+        forget_check();
+        assert!(!file.exists());
+        forget_check();
+        assert_eq!(TIMING.get(), (0, 0, 0, 0));
+        let saved = next_check(false, Some(true));
+        assert_eq!(TIMING.get().3, 0);
+        assert_eq!(std::thread::spawn(|| next_check(true, None)).join().unwrap(), saved);
+        assert_eq!(TIMING.get().1, TIMING.get().0 + 604800);
+        fs::remove_dir_all(location()).unwrap();
+        println!("PASS denied schedule writes, older weekly record, session retry and restart");
+    }
     pub fn test() {
+        recovery();
         let at = 1_800_000_000;
         let good = format!("{VERSION} ok {at}");
         let retry = format!("{VERSION} retry {at}");

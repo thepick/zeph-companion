@@ -1,5 +1,5 @@
 'use strict';
-// Only explicit menu actions leave the browser, as plain text for the local desktop app.
+// Only explicit menu actions share content. Toolbar activation sends a fixed command.
 const host = 'local.zeph.status';
 const items = [
   ['link', 'Share link with Zeph Companion'],
@@ -87,39 +87,61 @@ async function paint(label, alert) {
 }
 function show() {
   const offline = count === undefined;
-  const alert = warning ? '!' : offline ? '×' : '';
+  const alert = warning && !warning.keepCount ? '!' : offline ? '×' : '';
   const label = alert || !count ? '' : count > 99 ? '99+' : String(count);
   const status = offline ? 'Open Zeph Companion. If the badge stays disconnected, go to Settings > Advanced > Browser add-on > Set up.' :
     count ? count + (count === 1 ? ' new file' : ' new files') : 'No new files';
-  browser.action.setTitle({title:'Zeph Companion • ' + (warning || status)});
+  const title = warning ? warning.message : status + ' • Open desktop inbox';
+  browser.action.setTitle({title:'Zeph Companion • ' + title});
   if (lastIcon === (alert || label)) return;
   lastIcon = alert || label;
   browser.action.setBadgeBackgroundColor({color:alert ? '#955300' : '#d51c39'});
   paint(label, alert).catch(() => { lastIcon = undefined; });
 }
 let clear;
-function warn(message) {
-  warning = message;
+function warn(message, keepCount = false) {
+  warning = {message, keepCount: keepCount && count > 0};
   show();
   clearTimeout(clear);
   clear = setTimeout(() => { warning = undefined; show(); }, 6500);
 }
 function watch() {
-  const port = browser.runtime.connectNative(host);
-  port.onMessage.addListener(value => {
-    if (!Number.isSafeInteger(value) || value < 0) return;
-    count = value;
-    delay = 1000;
-    show();
-  });
-  port.onDisconnect.addListener(() => {
+  let port;
+  function disconnected() {
     count = undefined;
     show();
     setTimeout(watch,delay);
     delay = Math.min(60000, delay * 2);
+  }
+  try { port = browser.runtime.connectNative(host); }
+  catch { disconnected(); return; }
+  port.onMessage.addListener(value => {
+    if (!Number.isSafeInteger(value) || value < 0) return;
+    count = value;
+    if (!count && warning?.keepCount) warning = undefined;
+    delay = 1000;
+    show();
   });
+  port.onDisconnect.addListener(disconnected);
   port.postMessage('badge');
 }
+// A successful request only opens the app. The desktop badge port confirms any count change.
+let opening = false;
+browser.action.onClicked.addListener(async (tab, info) => {
+  if (opening || !tab || tab.incognito || (info?.button ?? 0) !== 0) return;
+  opening = true;
+  try {
+    const opened = await browser.runtime.sendNativeMessage(host, 'open-inbox');
+    if (opened !== true) return warn('Couldn’t open Zeph. Update the Windows app and try again.', true);
+    warning = undefined;
+    show();
+    if (count) setTimeout(() => {
+      if (count && !warning) warn('Bring the Zeph inbox to the front to clear the local file count.', true);
+    }, 1800);
+  } catch {
+    warn('Open Zeph Companion, then check Settings > Advanced > Browser add-on > Set up.', true);
+  } finally { opening = false; }
+});
 function capture(info) {
   if (info.menuItemId === 'selection') return info.selectionText;
   const value = info.menuItemId === 'link' ? info.linkUrl : info.menuItemId === 'image' ? info.srcUrl : null;

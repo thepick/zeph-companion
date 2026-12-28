@@ -19,6 +19,22 @@ bool reserve(const wstring& dir,const wstring& file,bool rename,wstring& dest){
  }
  return false;
 }
+// A paused or retryable operation still owns its path and blocks both restart modes.
+constexpr bool terminalDownload(COREWEBVIEW2_DOWNLOAD_STATE state,
+ COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON reason,BOOL resumable){
+ if(state==COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED)return true;
+ if(state!=COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED)return false;
+ return reason==COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_CANCELED||
+        (reason!=COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_PAUSED&&!resumable);
+}
+#ifdef QA
+static_assert(!terminalDownload(COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED,COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_PAUSED,FALSE));
+static_assert(!terminalDownload(COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED,COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_NETWORK_DISCONNECTED,TRUE));
+static_assert(!terminalDownload(COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS,COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_NONE,FALSE));
+static_assert(terminalDownload(COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED,COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_NONE,FALSE));
+static_assert(terminalDownload(COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED,COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_CANCELED,FALSE));
+static_assert(terminalDownload(COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED,COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_ACCESS_DENIED,FALSE));
+#endif
 void downloads(){
  ComPtr<ICoreWebView2_4> v;if(FAILED(web.As(&v)))return;
  EventRegistrationToken token{};
@@ -41,9 +57,17 @@ void downloads(){
   }
   EventRegistrationToken state{};
   H hr=op->add_StateChanged(Callback<ICoreWebView2StateChangedEventHandler>(
-   [dest,dir](ICoreWebView2DownloadOperation* op,IUnknown*)->H{
+   [dest,dir,finished=false](ICoreWebView2DownloadOperation* op,IUnknown*) mutable ->H{
     COREWEBVIEW2_DOWNLOAD_STATE s;
-    if(FAILED(op->get_State(&s))||s==COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS)return S_OK;
+    if(finished||FAILED(op->get_State(&s)))return S_OK;
+    COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON reason{};
+    BOOL resumable=FALSE;
+    if(s==COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED){
+     op->get_InterruptReason(&reason);
+     if(FAILED(op->get_CanResume(&resumable)))resumable=TRUE;
+    }
+    if(!terminalDownload(s,reason,resumable))return S_OK;
+    finished=true;
     if(!saving.erase(folded(dest))||!mainwin)return S_OK;
     if(s==COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED){
      if(on(L"complete"))notice(L"Download complete",on(L"preview")?std::filesystem::path(dest).filename().wstring():L"Your file is ready.",false,on(L"preview"));
@@ -55,8 +79,6 @@ void downloads(){
       if(FAILED(shown))ShellExecuteW(mainwin,L"explore",dir.c_str(),nullptr,nullptr,SW_SHOWNORMAL);
      }
     }else{
-     COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON reason{};
-     op->get_InterruptReason(&reason);
      notice(L"Download interrupted",reason==COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_ACCESS_DENIED?
       L"Choose a folder you can write to in Settings > File transfers.":L"Check the download in Zeph.");
     }
