@@ -1,3 +1,2 @@
-Clearing the inbox now closes the deleted file’s preview.
-See what’s new before updating and choose daily or weekly checks.
-The unread count now sits in the top-right corner of the Zeph tray icon.
+Unread numbers are larger and easier to read in the Windows tray.
+The optional Firefox and Zen add-on now shows the same larger numbers.

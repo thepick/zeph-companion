@@ -9,7 +9,7 @@ $env:INCLUDE="$vc\include;$sdk\Include\$v\ucrt;$sdk\Include\$v\um;$sdk\Include\$
 $env:LIB="$vc\lib\x64;$sdk\Lib\$v\ucrt\x64;$sdk\Lib\$v\um\x64"
 if((Get-FileHash WebView2Loader.dll).Hash -ne '4CD3FFD5F52122432B6537B360C2317F96650928C927BB3CAA59D5807DA573A9' -or (Get-AuthenticodeSignature WebView2Loader.dll).Status -ne 'Valid'){throw 'Wrong Microsoft WebView2 loader'}
 if((Get-FileHash WebView2.h).Hash -ne '387A0524C1A4498DB32756A6D3B1F4D43A90AC80CB921527F15D3DBF4A857459'){throw 'Wrong header'}
-if((Get-FileHash Zeph-Companion.xpi).Hash -ne 'C9615D2E896030B33DB6D640B4A8312054B747573F3FB473A761E2E1C90C874F'){throw 'Wrong Mozilla extension'}
+if((Get-FileHash Zeph-Companion.xpi).Hash -ne '8DE3E45F7DEAEE8362136A1B04631EA98957E64BA2EC299ADD4C8F2DA5E477D7'){throw 'Wrong Mozilla extension'}
 # Stamp every representation from the same instant in Bangkok, including on other PCs.
 $instant=[TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow,'SE Asia Standard Time')
 $culture=[Globalization.CultureInfo]::InvariantCulture

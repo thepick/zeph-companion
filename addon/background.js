@@ -23,22 +23,28 @@ async function numberedIcon(label) {
     logo.src = browser.runtime.getURL('icon.png');
   }
   await logo.decode();
-  const size = 256, h = size / 2;
+  const size = 256;
+  const fontPercent = label.length === 1 ? 63 : label.length === 2 ? 58 : 46;
+  const heightPercent = label.length === 1 ? 61 : label.length === 2 ? 58 : 54;
+  const h = Math.round(size * heightPercent / 100);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d');
-  const side = label.length === 1 ? 224 : 208;
+  const side = size * (label.length === 1 ? 13 : 11) / 16;
   ctx.drawImage(logo, 0, size - side, side, side);
-  ctx.font = 'bold ' + (label === '99+' ? 97 : 115) + 'px "Segoe UI", sans-serif';
+  ctx.font = 'bold ' + Math.round(size * fontPercent / 100) + 'px "Segoe UI", sans-serif';
   const m = ctx.measureText(label);
   const ink = m.actualBoundingBoxRight + m.actualBoundingBoxLeft;
-  const w = Math.max(h, Math.min(size, ink + size / 5));
+  const w = Math.max(h, Math.min(size, ink + size * 0.23));
   ctx.fillStyle = '#d51c39';
   ctx.beginPath();
   ctx.roundRect(size - w, 0, w, h, h / 2);
   ctx.fill();
   ctx.fillStyle = '#fff';
-  ctx.fillText(label, size - w / 2 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2,
+  ctx.translate(size - w / 2, 0);
+  // Leave room at the sides if a fallback font has wider numerals.
+  ctx.scale(Math.min(1, (w - size * 0.16) / ink), 1);
+  ctx.fillText(label, (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2,
     (h + m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
   // Average the covered pixels explicitly. Firefox can use a low-quality
   // sampling filter when a canvas is reduced to a 16 px toolbar icon.

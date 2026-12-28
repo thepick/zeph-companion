@@ -227,7 +227,7 @@ API void message_loop(){
  MSG m{};while(GetMessageW(&m,nullptr,0,0)>0){if(permission_ui::prompt&&IsDialogMessageW(permission_ui::prompt,&m))continue;TranslateMessage(&m);DispatchMessageW(&m);}
 }
 // Compose a small corner count at the actual tray size. Render at 8x
-// resolution so even a five-pixel-high numeral retains rounded edges.
+// resolution to keep the larger digits rounded. Match addon/background.js.
 static HICON badge(int count,int side){
  if(count<=0||side<16||side>128)return nullptr;
  auto label=count>99?std::wstring(L"99+"):std::to_wstring(count);
@@ -241,14 +241,16 @@ static HICON badge(int count,int side){
  auto text=CreateDIBSection(dc,&info,DIB_RGB_COLORS,&ink,nullptr,0);
  BYTE empty[128*128/8]={};
  auto mask=CreateBitmap(side,side,1,1,empty);
- auto font=CreateFontW(-MulDiv(n,count>99?38:45,100),0,0,0,FW_BOLD,FALSE,FALSE,FALSE,
+ const int fontPercent=count<10?63:count<100?58:46;
+ const int heightPercent=count<10?61:count<100?58:54;
+ auto font=CreateFontW(-MulDiv(n,fontPercent,100),0,0,0,FW_BOLD,FALSE,FALSE,FALSE,
   DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Segoe UI");
  HICON icon=nullptr;
  if(color&&text&&mask&&font){
   auto old=SelectObject(dc,text),oldFont=SelectObject(dc,font);
   auto large=(HICON)LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(101),IMAGE_ICON,256,256,0);
   ZeroMemory(ink,n*n*4);
-  const int logo=MulDiv(n,count<10?14:13,16);
+  const int logo=MulDiv(n,count<10?13:11,16);
   DrawIconEx(dc,0,n-logo,large?large:normal,logo,logo,0,nullptr,DI_NORMAL);GdiFlush();
   if(large)DestroyIcon(large);
   for(int y=0;y<side;y++)for(int x=0;x<side;x++){
@@ -272,8 +274,8 @@ static HICON badge(int count,int side){
   }
   // Align the visible ink, not the font's side bearings or line height.
   // Average adjacent samples when centering needs half a sample.
-  const int h=(side+1)/2*scale;
-  const int w=min(n,max(h,((right-left+1+n/5+scale/2)/scale)*scale));
+  const int h=MulDiv(side,heightPercent,100)*scale;
+  const int w=min(n,max(h,((right-left+1+n*23/100+scale/2)/scale)*scale));
   const int ox=left+right+1-w,oy=top+bottom+1-h;
   auto sample=[&](int x,int y)->int{
    return x>=0&&x<n&&y>=0&&y<n?(BYTE)glyph[y*n+x]:0;
