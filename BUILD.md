@@ -16,7 +16,7 @@ Run **python -X utf8 setup-addon-test.py** after a QA build. It checks first-run
 
 Run **python -X utf8 feedback-test.py** after building QA.exe to check the install, update, reinstall, duplicate launch and failed repair notifications. It captures the panel in progress and after completion. Give each test exclusive use of the QA folder.
 
-Run **node addon-test.cjs** to test the optional add-on with simulated browser APIs. Run **python -X utf8 addon-bridge-test.py** after a QA build to check native messaging, the tray count and a simulated desktop draft without signing in or sending anything. The readable source under **addon/** matches the signed XPI.
+Run **node addon-test.cjs** to test the optional add-on with simulated browser APIs. Run **python -X utf8 addon-bridge-test.py** after a QA build to check native messaging, the tray count and a simulated desktop draft without signing in or sending anything. The development source lives under **addon/**. The bundled XPI stays at its last signed version until the next Mozilla approval. The toolbar uses the 256-pixel PNG frame from **Zeph.ico**.
 
 Run **python -X utf8 settings-test.py** for Windows sign-in modes, saved menu selections, automatic startup, manual launch, Explorer registration, local fixture downloads, duplicate handling, repair and removal. Run **python ui-test.py** with Playwright and Microsoft Edge installed for the settings layout and interaction tests. Neither tool is needed for the installer.
 
@@ -40,7 +40,7 @@ With the desktop handler installed, run `.\menu-test.ps1` in Windows PowerShell.
 
 Microsoft.Web.WebView2 **1.0.3485.44** from [NuGet](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3485.44), archive SHA-256 **BC09150B179246AC90189649B13BE8E6B11B3AC200E817E18DF106E1F3CF489E**. The x64 loader and Win32 header are from the build/native directory. The included Microsoft license and notices apply to those components. Build checks require the expected hashes for the header, loader and add-on, plus a valid Microsoft loader signature.
 
-The optional browser add-on is Zeph Companion 2026.12.27.2215. Its source can be inspected as a ZIP archive inside the signed XPI. Changing that archive invalidates its signature.
+The optional browser add-on is Zeph Companion 2026.12.28.802. Its source can be inspected as a ZIP archive inside the signed XPI. Changing that archive invalidates its signature.
 
 ## Versioning the optional Firefox / Zen add-on
 
@@ -69,11 +69,11 @@ For interface regression checks, run **python -X utf8 layout-test.py**. With a Q
 
 A commit by itself never updates anyone's PC. Clients check the latest stable release of **thepick/zeph-companion**. They accept only a later Bangkok timestamp, a valid RSA-3072 / SHA-256 signature on the metadata, and an installer with the authenticated SHA-256. The maximum installer size is 32 MiB. Windows WinHTTP and CNG provide transport, hashing and verification.
 
-1. Start with a clean reviewed commit on main. Run the tests above and build the release using **build.ps1** without QA. Confirm that the timestamp is later than the previous release. Apply any Windows signing before the next step.
+1. Write one to three short, plain-text changes in **whats-new.txt**, one per line (up to 160 UTF-8 bytes each). Start with a clean reviewed commit on main. Run the tests above and build the release using **build.ps1** without QA. Confirm that the timestamp is later than the previous release. Apply any Windows signing before the next step.
 2. On the maintainer's signing PC, run **sign-update.ps1**, then **test-update.ps1**. The tests exercise the production verifier against the actual package, changed bytes, malformed dates, older versions, size limits and a network failure.
-3. Tag that commit using a lowercase v followed by the exact file version, such as **v2026.12.27.2100**. Push the commit and tag. Create a draft GitHub release for the tag. Upload the exact dated installer and **zeph-update-v1.bin** together. Include release notes and SHA-256 checksums. Verify every draft asset against the local release before publishing it as latest.
+3. Tag that commit using a lowercase v followed by the exact file version, such as **v2026.12.27.2100**. Push the commit and tag. Create a draft GitHub release for the tag. Upload the exact dated installer, **zeph-update-v1.bin** and **zeph-notes-v1.bin** together. The optional summary is signed separately for this exact version and installer hash so older clients can keep using the original manifest. Include release notes and SHA-256 checksums. Verify every draft asset against the local release before publishing it as latest.
 4. Run **test-update.ps1 -Live** after publication. It fetches the public signed metadata and installer through the actual updater, compares the bytes with the local build, and checks that a current client skips the installer. It never starts the downloaded program. Leave old versions intact. Publish fixes as newer releases.
 
-The signing script uses a per-user, nonexportable Windows CNG key named **ZephCompanion.Release.v1**. This signs update metadata only. The installer itself does not have a trusted publisher signature. Keep the signing account secure. Losing the key requires a manual upgrade to a build with a new verification key. Never publish private key material or an installed profile.
+The signing script uses a per-user, nonexportable Windows CNG key named **ZephCompanion.Release.v1**. This signs update metadata and the short release summary. The installer itself does not have a trusted publisher signature. Keep the signing account secure. Losing the key requires a manual upgrade to a build with a new verification key. Never publish private key material or an installed profile.
 
 Forks must change the release path in updates.rs and choose their own signing identity before distribution. For an independent channel, choose a unique key name in sign-update.ps1, remove the upstream public blob in the fork and run **sign-update.ps1 -Initialize** once before building. A normal source build retains the upstream update channel. Disable automatic updates in Advanced if you plan to keep local modifications.

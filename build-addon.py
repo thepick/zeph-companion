@@ -9,7 +9,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT / 'addon'
-FILES = ('manifest.json', 'background.js', 'icon.svg')
+FILES = ('manifest.json', 'background.js', 'icon.png')
 BANGKOK = timezone(timedelta(hours=7))
 CHANNEL = 'https://raw.githubusercontent.com/thepick/zeph-companion'
 ADDON_ID = 'zeph-companion@thepick.local'

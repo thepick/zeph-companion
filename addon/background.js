@@ -14,14 +14,82 @@ browser.runtime.onInstalled.addListener(async () => {
 });
 
 let count, delay = 1000, warning, busy = false;
+// Match the Windows tray count using the same 256 px artwork. Firefox
+// chooses a resolution for the toolbar and handles display scaling.
+let logo, lastIcon, revision = 0;
+async function numberedIcon(label) {
+  if (!logo) {
+    logo = new Image();
+    logo.src = browser.runtime.getURL('icon.png');
+  }
+  await logo.decode();
+  const size = 256, h = size / 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const side = label.length === 1 ? 224 : 208;
+  ctx.drawImage(logo, 0, size - side, side, side);
+  ctx.font = 'bold ' + (label === '99+' ? 97 : 115) + 'px "Segoe UI", sans-serif';
+  const m = ctx.measureText(label);
+  const ink = m.actualBoundingBoxRight + m.actualBoundingBoxLeft;
+  const w = Math.max(h, Math.min(size, ink + size / 5));
+  ctx.fillStyle = '#d51c39';
+  ctx.beginPath();
+  ctx.roundRect(size - w, 0, w, h, h / 2);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.fillText(label, size - w / 2 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2,
+    (h + m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+  // Average the covered pixels explicitly. Firefox can use a low-quality
+  // sampling filter when a canvas is reduced to a 16 px toolbar icon.
+  const pixels = ctx.getImageData(0, 0, size, size).data;
+  const imageData = {};
+  for (const n of [16, 20, 24, 32, 48, 64]) {
+    const image = imageData[n] = new ImageData(n, n);
+    const edge = i => Math.round(i * size / n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const x0 = edge(x), x1 = edge(x + 1), y0 = edge(y), y1 = edge(y + 1);
+      let r = 0, g = 0, b = 0, a = 0;
+      for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) {
+        const p = (j * size + i) * 4, alpha = pixels[p + 3];
+        r += pixels[p] * alpha;
+        g += pixels[p + 1] * alpha;
+        b += pixels[p + 2] * alpha;
+        a += alpha;
+      }
+      if (a) image.data.set([r / a, g / a, b / a, a / ((x1 - x0) * (y1 - y0))], (y * n + x) * 4);
+    }
+  }
+  return {imageData};
+}
+async function paint(label, alert) {
+  const current = ++revision;
+  try {
+    const icon = label ? await numberedIcon(label) : {path:'icon.png'};
+    if (current !== revision) return;
+    await browser.action.setIcon(icon);
+    if (current !== revision) return;
+    await browser.action.setBadgeText({text:alert});
+  } catch {
+    if (current !== revision) return;
+    // If canvas isn't available, keep the exact count in the tooltip
+    // and let the browser draw its standard badge.
+    lastIcon = undefined;
+    await browser.action.setIcon({path:'icon.png'}).catch(() => {});
+    if (current === revision) await browser.action.setBadgeText({text:alert || label});
+  }
+}
 function show() {
   const offline = count === undefined;
-  const badge = warning ? '!' : offline ? '×' : count > 99 ? '99+' : count ? String(count) : '';
+  const alert = warning ? '!' : offline ? '×' : '';
+  const label = alert || !count ? '' : count > 99 ? '99+' : String(count);
   const status = offline ? 'Open Zeph Companion. If the badge stays disconnected, go to Settings > Advanced > Browser add-on > Set up.' :
     count ? count + (count === 1 ? ' new file' : ' new files') : 'No new files';
   browser.action.setTitle({title:'Zeph Companion • ' + (warning || status)});
-  browser.action.setBadgeText({text:badge});
-  browser.action.setBadgeBackgroundColor({color:warning || offline ? '#955300' : '#bf0e3f'});
+  if (lastIcon === (alert || label)) return;
+  lastIcon = alert || label;
+  browser.action.setBadgeBackgroundColor({color:alert ? '#955300' : '#d51c39'});
+  paint(label, alert).catch(() => { lastIcon = undefined; });
 }
 let clear;
 function warn(message) {

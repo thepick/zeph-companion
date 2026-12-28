@@ -14,7 +14,7 @@ API void refresh_notice(BOOL alerts,BOOL preview);
 namespace prefs {
 using Values=std::map<wstring,wstring>;
 const Values defaults={
- {L"updates",L"1"},{L"theme",L"0"},{L"close",L"1"},{L"front",L"1"},{L"alerts",L"1"},{L"sound",L"0"},
+ {L"updates",L"1"},{L"weekly",L"0"},{L"theme",L"0"},{L"close",L"1"},{L"front",L"1"},{L"alerts",L"1"},{L"sound",L"0"},
  {L"fullscreen",L"0"},{L"preview",L"0"},{L"badge",L"1"},{L"disconnect",L"1"},
  {L"seconds",L"5"},{L"monitor",L"0"},{L"corner",L"0"},{L"folder",L""},
  {L"feedImages",L"1"},{L"auto",L"0"},{L"openFolder",L"0"},{L"rename",L"1"},{L"recipient",L""},
@@ -67,7 +67,7 @@ void load(LPCWSTR path,LPCWSTR page){
 }
 wstring quote(const wstring& s){
  wstring t=L"\"";
- for(auto c:s){if(c==L'"'||c==L'\\')t+=L'\\';t+=c<32?L' ':c;}
+ for(auto c:s){if(c==L'\n'){t+=L"\\n";continue;}if(c==L'"'||c==L'\\')t+=L'\\';t+=c<32?L' ':c;}
  return t+L"\"";
 }
 wstring json(const Values& v){
@@ -81,7 +81,9 @@ wstring folder(){
  wstring s=path?path:L"";CoTaskMemFree(path);return s;
 }
 void msg(const wstring& s){if(ready&&ui)ui->PostWebMessageAsJson(json({{L"msg",s}}).c_str());}
-wstring updateText;
+wstring updateText,updateNotes;
+unsigned long long checkedAt=0,checkDue=0;
+bool retryCheck=false;
 bool checking=false,updateAvailable=false;
 bool showAddon=false;
 void failedSave(const wstring& key){
@@ -90,6 +92,10 @@ void failedSave(const wstring& key){
 void snapshot(bool saved=false){
  if(!ready||!ui)return;
  Values data=opt;
+ data[L"checkedAt"]=std::to_wstring(checkedAt);
+ data[L"checkDue"]=std::to_wstring(checkDue);
+ data[L"retryCheck"]=retryCheck?L"1":L"0";
+ data[L"updateNotes"]=updateNotes;
  data[L"updateText"]=updateText;data[L"checking"]=checking?L"1":L"0";
  data[L"updateAvailable"]=updateAvailable?L"1":L"0";
  if(showAddon){data[L"showAddon"]=L"1";showAddon=false;}
@@ -123,6 +129,7 @@ void set(const wstring& key,const wstring& val){
  if(key==L"remember"&&val==L"0")opt[L"last"]=L"";
  if(!persist()){opt=old;snapshot();failedSave(key);return;}
  if(key==L"updates")pref_command(12,on(L"updates"));
+ if(key==L"weekly")pref_command(14,0);
  changed();
 }
 bool notice(const wstring& title,const wstring& text,bool test=false,bool filename=false){
@@ -206,6 +213,7 @@ void action(const wstring& s){
    auto old=opt;opt=defaults;
    if(!persist()){opt=old;snapshot();msg(L"Could not save all defaults.");return;}
    if(old[L"updates"]!=opt[L"updates"])pref_command(12,on(L"updates"));
+   else if(old[L"weekly"]!=opt[L"weekly"])pref_command(14,0);
    changed();msg(L"Default settings restored.");
   }
  }
@@ -250,8 +258,13 @@ API BOOL test_alert(){return prefs::notice(L"Zeph Companion",L"Test notification
 API void connection_status(LPCWSTR text){prefs::connection(text);}
 API void refresh_options(){prefs::sync();prefs::snapshot();}
 
+API BOOL update_weekly(){return prefs::on(L"weekly");}
+API void update_timing(unsigned long long checked,unsigned long long due,BOOL retry){
+ prefs::checkedAt=checked;prefs::checkDue=due;prefs::retryCheck=retry;
+}
 API BOOL update_enabled(){return prefs::on(L"updates");}
-API void update_status(LPCWSTR text,BOOL checking,BOOL available){
+API void update_status(LPCWSTR text,BOOL checking,BOOL available,LPCWSTR notes){
+ prefs::updateNotes=notes;
  prefs::updateAvailable=available;
  prefs::updateText=text;prefs::checking=checking;prefs::snapshot();
 }

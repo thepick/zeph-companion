@@ -45,10 +45,28 @@ with sync_playwright() as pw:
     assert page.locator('#recipient').input_value()=='Android Phone'
    if i==3:
     check=page.locator('#checkUpdate')
+    frequency=page.locator('#weekly')
+    assert frequency.locator('option').all_text_contents()==['Daily','Weekly']
+    assert frequency.input_value()=='0'
+    frequency.select_option('1')
+    assert page.evaluate('fixture.weekly')=='1'
+    page.locator('nav button').first.click()
+    page.locator('nav button').nth(3).click()
+    assert frequency.input_value()=='1'
+    frequency.select_option('0')
     page.evaluate("""window.originalPost=window.chrome.webview.postMessage;window.sent=[];window.chrome.webview.postMessage=m=>{sent.push(m)};
       window.displayUpdate=props=>window.chrome.webview.fn({data:{...window.fixture,...props}});void 0""")
+    notes=page.locator('#whatsNew')
+    changes=Path('whats-new.txt').read_text(encoding='utf8').splitlines()
+    page.evaluate("displayUpdate({updates:'1',weekly:'1',checkedAt:'1800000000',checkDue:'1800604800'})")
+    hint=page.locator('#hint-weekly')
+    assert 'Last checked' in hint.inner_text() and 'Next check' in hint.inner_text()
+    page.screenshot(path=f'schedule-{w}.png')
+    page.evaluate("displayUpdate({updates:'1',weekly:'1',checkedAt:'1800000000',checkDue:'1800003600',retryCheck:'1'})")
+    assert 'Retry' in hint.inner_text() and 'Last attempt' in hint.inner_text()
     for auto in ['0','1']:
      page.evaluate("auto=>displayUpdate({updates:auto})",auto)
+     assert frequency.is_disabled()==(auto=='0')
      assert check.inner_text()=='Check for updates'
      check.click()
      assert page.evaluate("sent.at(-1)")=='action:checkUpdate'
@@ -56,16 +74,22 @@ with sync_playwright() as pw:
      assert check.is_disabled()
      page.evaluate("""auto=>displayUpdate({updates:auto,checking:'0',updateAvailable:'1',
        updateText:'Version 2026.12.28.0102 is available. Zeph will close Settings and restart for you.'})""",auto)
-     assert check.is_enabled() and check.inner_text()=='Update and restart'
+     assert notes.is_hidden() and check.is_enabled() and check.inner_text()=='Update and restart'
+     page.evaluate("""([auto,lines])=>displayUpdate({updates:auto,dark:auto,updateAvailable:'1',
+       updateNotes:lines.join('\\n'),updateText:'Version 2026.12.28.0102 is available. Zeph will restart for you.'})""",[auto,changes])
+     assert notes.is_visible() and notes.locator('li').all_text_contents()==changes
+     assert notes.evaluate('e=>e.scrollWidth<=e.clientWidth')
      assert page.locator('#updates').is_checked()==(auto=='1')
      assert check.evaluate('c=>c.scrollWidth<=c.clientWidth+1')
      assert page.evaluate("document.querySelector('main').scrollWidth<=document.querySelector('main').clientWidth")
-     if auto=='0':page.screenshot(path=f'update-ready-{w}.png')
+     page.screenshot(path=f'update-ready-{w}-{auto}.png')
+     page.evaluate("auto=>displayUpdate({updates:auto,updateAvailable:'1',updateNotes:'<img src=x>'+ 'z'.repeat(130)})",auto)
+     assert not notes.locator('img').count() and notes.evaluate('e=>e.scrollWidth<=e.clientWidth')
      check.press('Enter')
      assert page.evaluate("sent.at(-1)")=='action:installUpdate'
      assert page.locator('#updates').is_checked()==(auto=='1')
      page.evaluate("displayUpdate({checking:'1',updateText:'Installing the update and restarting Zeph…'})")
-     assert check.is_disabled()
+     assert check.is_disabled() and notes.is_hidden()
      page.evaluate("displayUpdate({checking:'0',updateText:'You’re up to date.'})")
      assert check.is_enabled() and check.inner_text()=='Check for updates'
     page.evaluate("window.chrome.webview.postMessage=window.originalPost;displayUpdate({})")

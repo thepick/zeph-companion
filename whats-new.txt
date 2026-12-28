@@ -1,0 +1,3 @@
+Clearing the inbox now closes the deleted file’s preview.
+See what’s new before updating and choose daily or weekly checks.
+The unread count now sits in the top-right corner of the Zeph tray icon.

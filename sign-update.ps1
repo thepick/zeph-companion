@@ -37,7 +37,17 @@ try {
     $sig = $rsa.SignData($body,$algo,$pad)
     if (!$rsa.VerifyData($body,$sig,$algo,$pad)) { throw 'Signature check failed' }
     [IO.File]::WriteAllBytes((Join-Path $PSScriptRoot 'zeph-update-v1.bin'),[byte[]]($body+$sig))
-    Write-Output "Verified signature for $exe"
+    $lines = [IO.File]::ReadAllLines((Join-Path $PSScriptRoot 'whats-new.txt'))
+    $utf8 = [Text.Encoding]::UTF8
+    if ($lines.Length -lt 1 -or $lines.Length -gt 3) { throw 'Use one to three lines in whats-new.txt' }
+    foreach ($line in $lines) {
+        if (!$line.Trim() -or $line -match '\p{Cc}' -or $utf8.GetByteCount($line) -gt 160) { throw 'Invalid update note' }
+    }
+    $body = $utf8.GetBytes("ZephNotes-v1 $version $hash`n" + ($lines -join "`n"))
+    $sig = $rsa.SignData($body,$algo,$pad)
+    if (!$rsa.VerifyData($body,$sig,$algo,$pad)) { throw 'Notes signature check failed' }
+    [IO.File]::WriteAllBytes((Join-Path $PSScriptRoot 'zeph-notes-v1.bin'),[byte[]]($body+$sig))
+    Write-Output "Verified update and notes signatures for $exe"
 } finally {
     $rsa.Dispose()
     $key.Dispose()

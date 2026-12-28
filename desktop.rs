@@ -165,6 +165,7 @@ unsafe extern "C" fn pref_command(id:i32,value:i32)->i32 {
             11=>updates::manual(),
             12=>updates::changed(value==1),
             13=>updates::install_now(idle_for_update(w,true)),
+            14=>updates::frequency_changed(),
             10=>{
                 if drafting() || OCCUPIED.get() || STATE.get()=="Draft or dialog open" || FILE.with_borrow(|f|f.is_some()){
                     return Err("Finish or close your draft first. Nothing was replaced.".into());
@@ -498,6 +499,7 @@ pub fn run(quiet: bool, selected: Option<String>) -> Res<()> {
     unsafe {
         init_options(wide(&path(&location().join("preferences.bin"))).as_ptr(),
                      wide(include_str!("settings.html")).as_ptr());
+        updates::initialize();
         RESTART.set(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()));
         let bar = CreateMenu();
         item(bar, menu(false,true), "&Zeph", 16);

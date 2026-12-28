@@ -30,7 +30,14 @@ with sync_playwright() as pw:
       };
       const bell=document.querySelector('[aria-label=Notifications]');
       bell.__reactFiber$fixture={memoizedProps:{runtime:{userId:'account',deviceId:'pc',httpClient:api},
-        client:{invalidateQueries:async()=>{}}}};
+        client:{
+          setQueriesData({queryKey},update){
+            if(queryKey.join('.')!=='pushes.all')throw Error();
+            window.cache=update(window.cache);
+          },
+          invalidateQueries:async()=>{}
+        }}};
+      window.cache={pages:[{data:posts.slice(0,2)},{data:posts.slice(2)}]};
       for(const item of posts.slice(0,2)){
         const card=document.createElement('article');
         card.dataset.testid='push-card';card.dataset.pushType='file';
@@ -66,7 +73,8 @@ with sync_playwright() as pw:
     click('Delete 1 post everywhere')
     click('Done')
     assert page.evaluate('removed')==['/pushes/second']
-    page.evaluate("bad=false;fail='/pushes/second';removed=[]")
+    page.reload()
+    page.evaluate("fail='/pushes/second'")
     click('Clear inbox')
     click('Delete all from Zeph…')
     confirm=page.get_by_text('Delete 3 posts everywhere')
@@ -75,6 +83,30 @@ with sync_playwright() as pw:
     confirm.click()
     page.get_by_text('Couldn’t finish').wait_for()
     assert page.evaluate('removed')==['/pushes/first','/pushes/second']
+    assert page.evaluate('cache.pages.flatMap(p=>p.data.map(x=>x.pushId))')==['second','older']
+    click('Done')
+    # Zeph can automatically reopen the first cached file unless Close ran.
+    page.goto('https://app.zeph.to/?pushId=first')
+    page.evaluate("""() => {
+      const detail=document.createElement('section');
+      detail.className='zc-detail';
+      detail.innerHTML='<button aria-label="Close">Close</button>first.txt';
+      document.body.append(detail);
+      detail.querySelector('button').onclick=()=>{
+        history.replaceState(null,'','/');
+        detail.replaceChildren();
+      };
+      addEventListener('popstate',()=>{
+        if(!location.search && detail.textContent)history.replaceState(null,'','/?pushId=first');
+      });
+    }""")
+    click('Clear inbox')
+    click('Delete all from Zeph…')
+    page.locator('dialog input').check()
+    click('Delete 3 posts everywhere')
+    click('Done')
+    assert 'pushId=' not in page.url and not page.locator('.zc-detail').inner_text()
+    assert page.evaluate('cache.pages.every(p=>!p.data.length)')
     assert not errors,errors
     print('PASS local hide, reload, duplicate page, restore, cancel, single deletion, direct-only pagination and stop on failure')
     browser.close()

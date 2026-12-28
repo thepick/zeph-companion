@@ -226,40 +226,85 @@ API HWND make_window(LPCWSTR cls,WNDPROC proc,HMENU menu){
 API void message_loop(){
  MSG m{};while(GetMessageW(&m,nullptr,0,0)>0){if(permission_ui::prompt&&IsDialogMessageW(permission_ui::prompt,&m))continue;TranslateMessage(&m);DispatchMessageW(&m);}
 }
-// Use the whole small icon for digits. The tooltip retains the full count.
-static HICON badge(int count){
- constexpr int side=64;
+// Compose a small corner count at the actual tray size. Render at 8x
+// resolution so even a five-pixel-high numeral retains rounded edges.
+static HICON badge(int count,int side){
+ if(count<=0||side<16||side>128)return nullptr;
+ auto label=count>99?std::wstring(L"99+"):std::to_wstring(count);
+ const int scale=8,n=side*scale;
  BITMAPINFO info{};auto& hdr=info.bmiHeader;hdr.biSize=sizeof(hdr);
  hdr.biWidth=side;hdr.biHeight=-side;hdr.biPlanes=1;hdr.biBitCount=32;
- void* pixels=nullptr;HDC dc=CreateCompatibleDC(nullptr);
+ void *pixels=nullptr,*ink=nullptr;HDC dc=CreateCompatibleDC(nullptr);
  if(!dc)return nullptr;
  auto color=CreateDIBSection(dc,&info,DIB_RGB_COLORS,&pixels,nullptr,0);
- BYTE empty[side*side/8]={};
+ hdr.biWidth=n;hdr.biHeight=-n;
+ auto text=CreateDIBSection(dc,&info,DIB_RGB_COLORS,&ink,nullptr,0);
+ BYTE empty[128*128/8]={};
  auto mask=CreateBitmap(side,side,1,1,empty);
- auto font=CreateFontW(count<10?-60:count<100?-46:-33,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,
+ auto font=CreateFontW(-MulDiv(n,count>99?38:45,100),0,0,0,FW_BOLD,FALSE,FALSE,FALSE,
   DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Segoe UI");
  HICON icon=nullptr;
- if(color&&mask&&font){
-  auto old=SelectObject(dc,color),oldFont=SelectObject(dc,font);
-  RECT box{0,0,side,side};
-  auto brush=CreateSolidBrush(RGB(181,12,57));FillRect(dc,&box,brush);DeleteObject(brush);
-  SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(255,255,255));
-  auto label=count>99?std::wstring(L"99+"):std::to_wstring(count);
-  DrawTextW(dc,label.c_str(),-1,&box,DT_SINGLELINE|DT_CENTER|DT_VCENTER|DT_NOPREFIX);
+ if(color&&text&&mask&&font){
+  auto old=SelectObject(dc,text),oldFont=SelectObject(dc,font);
+  auto large=(HICON)LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(101),IMAGE_ICON,256,256,0);
+  ZeroMemory(ink,n*n*4);
+  const int logo=MulDiv(n,count<10?14:13,16);
+  DrawIconEx(dc,0,n-logo,large?large:normal,logo,logo,0,nullptr,DI_NORMAL);GdiFlush();
+  if(large)DestroyIcon(large);
+  for(int y=0;y<side;y++)for(int x=0;x<side;x++){
+   int r=0,g=0,b=0,a=0;
+   for(int j=0;j<scale;j++)for(int i=0;i<scale;i++){
+    auto p=static_cast<DWORD*>(ink)[(y*scale+j)*n+x*scale+i];
+    r+=BYTE(p>>16);g+=BYTE(p>>8);b+=BYTE(p);a+=BYTE(p>>24);
+   }
+   const int samples=scale*scale;
+   static_cast<DWORD*>(pixels)[y*side+x]=(DWORD(a/samples)<<24)|RGB(b/samples,g/samples,r/samples);
+  }
+  ZeroMemory(ink,n*n*4);
+  SetBkColor(dc,RGB(0,0,0));SetTextColor(dc,RGB(255,255,255));
+  TextOutW(dc,0,0,label.c_str(),(int)label.size());
   SelectObject(dc,oldFont);SelectObject(dc,old);GdiFlush();
-  for(int y=0;y<side;++y)for(int x=0;x<side;++x){
-   int dx=max(0,abs(2*x-63)-39),dy=max(0,abs(2*y-63)-39);
-   auto& p=static_cast<DWORD*>(pixels)[y*side+x];
-   p=dx*dx+dy*dy>576?0:p|0xff000000;
+  auto glyph=static_cast<DWORD*>(ink);
+  int left=n,right=-1,top=n,bottom=-1;
+  for(int i=0;i<n*n;i++)if((BYTE)glyph[i]){
+   left=min(left,i%n);right=max(right,i%n);
+   top=min(top,i/n);bottom=max(bottom,i/n);
+  }
+  // Align the visible ink, not the font's side bearings or line height.
+  // Average adjacent samples when centering needs half a sample.
+  const int h=(side+1)/2*scale;
+  const int w=min(n,max(h,((right-left+1+n/5+scale/2)/scale)*scale));
+  const int ox=left+right+1-w,oy=top+bottom+1-h;
+  auto sample=[&](int x,int y)->int{
+   return x>=0&&x<n&&y>=0&&y<n?(BYTE)glyph[y*n+x]:0;
+  };
+  for(int y=0;y*scale<h;y++)for(int x=0;x*scale<w;x++){
+   auto& p=static_cast<DWORD*>(pixels)[y*side+side-1-x];
+   int coverage=0,white=0;
+   for(int j=0;j<scale;j++)for(int i=0;i<scale;i++){
+    int u=w-1-x*scale-i,v=y*scale+j;
+    int dx=max(0,abs(2*u+1-w)-(w-h)),dy=2*v+1-h;
+    if(dx*dx+dy*dy>h*h)continue;
+    coverage++;
+    u+=ox>>1;v+=oy>>1;
+    const int x1=u+(ox&1),y1=v+(oy&1);
+    white+=(sample(u,v)+sample(x1,v)+sample(u,y1)+sample(x1,y1)+2)/4;
+   }
+   // Average the red background and white ink over the premultiplied icon.
+   auto blend=[&](int shift,int channel)->DWORD{
+    int mix=(BYTE)(p>>shift)*(scale*scale-coverage)+channel*coverage+(255-channel)*white/255;
+    return DWORD(mix/(scale*scale))<<shift;
+   };
+   p=blend(24,255)|blend(16,213)|blend(8,28)|blend(0,57);
   }
   ICONINFO ii{TRUE,0,0,mask,color};icon=CreateIconIndirect(&ii);
  }
- DeleteObject(font);DeleteObject(mask);DeleteObject(color);DeleteDC(dc);return icon;
+ DeleteObject(font);DeleteObject(mask);DeleteObject(text);DeleteObject(color);DeleteDC(dc);return icon;
 }
 API BOOL tray(HWND w,int mode,int pending,LPCWSTR tip,LPCWSTR note){
  NOTIFYICONDATAW d{sizeof(d)};
  d.hWnd=w;d.uID=1;d.uFlags=NIF_MESSAGE|NIF_ICON|NIF_TIP;d.uCallbackMessage=WM_APP+2;
- auto numbered=pending&&mode!=2?badge(pending):nullptr;
+ auto numbered=pending&&mode!=2?badge(pending,GetSystemMetrics(SM_CXSMICON)):nullptr;
  d.hIcon=numbered?numbered:pending?marked:normal;wcsncpy_s(d.szTip,tip,_TRUNCATE);
  if(note){d.uFlags|=NIF_INFO;d.dwInfoFlags=NIIF_USER|NIIF_LARGE_ICON|NIIF_RESPECT_QUIET_TIME;
  d.hBalloonIcon=normal;wcscpy_s(d.szInfoTitle,L"Zeph Companion");wcsncpy_s(d.szInfo,note,_TRUNCATE);}

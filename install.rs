@@ -700,6 +700,7 @@ pub fn remove(keep: bool) -> Res<()> {
                 | "WebView2-Notice"
                 | "status"
                 | "failed-update"
+                | updates::CHECK_FILE
                 | "new-file"
                 | "open-at-sign-in"
                 | "modern-menu"
@@ -717,7 +718,7 @@ pub fn remove(keep: bool) -> Res<()> {
     for (name, _) in ASSETS {
         del(&d.join(name))?
     }
-    for file in ["status.json", "new-file", "open-at-sign-in", "classic-menu", "modern-menu", "preferences.bin", "menu-disabled"] {
+    for file in [updates::CHECK_FILE, "status.json", "new-file", "open-at-sign-in", "classic-menu", "modern-menu", "preferences.bin", "menu-disabled"] {
         del(&d.join(file))?
     }
     for _ in 0..80 {

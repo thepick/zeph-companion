@@ -18,6 +18,12 @@ h1{margin:0;font:650 29px/1.2 "Segoe UI Variable Display","Segoe UI",sans-serif;
 h2{font-size:14px;font-weight:650;margin:22px 0 9px 2px}
 .group{container-type:inline-size;border:1px solid var(--line);border-radius:var(--panel-radius);background:var(--card);overflow:hidden;box-shadow:0 2px 3px #142c4a04}
 .row{display:flex;align-items:center;gap:13px;padding:14px 17px;min-height:64px}.row+.row{border-top:1px solid var(--line)}
+#whatsNew{padding:0 17px 15px 51px;font-size:13px;overflow-wrap:anywhere}
+#whatsNew h3{margin:0;font-size:14px;font-weight:600}
+#whatsNew ul{margin:5px 0 0;padding-left:17px;color:var(--muted)}
+#whatsNew li+li{margin-top:3px}
+#whatsNew li::marker{color:var(--accent)}
+@media(max-width:760px){#whatsNew{padding:0 12px 12px}}
 .row svg{color:var(--hue,var(--icon))}.dark .row svg,.dark nav svg{filter:brightness(1.55) saturate(.85)}
 .copy{min-width:0;flex:1}.name{font-size:14px;font-weight:600}.desc{font-size:12.5px;line-height:1.45;color:var(--muted);margin-top:3px;overflow-wrap:anywhere;user-select:text}
 .row:has(:disabled) .name{color:var(--muted)}:disabled{cursor:default;opacity:.56}
@@ -117,7 +123,8 @@ const pages=[
  ['complete','bell','Notify when transfers finish','Show an alert after a download or successful upload.']]]]],
  ['Advanced','advanced',[
  ['Updates',[
- ['updates','refresh','Automatic updates','Check GitHub at startup and daily. Install when Zeph is idle in the tray.'],
+ ['updates','refresh','Automatic updates','Install updates when Zeph is idle in the tray.'],
+ ['weekly','clock','Check frequency','',{'0':'Daily','1':'Weekly'}],
  ['checkUpdate','tray','Windows app','','Check for updates']]],
  ['Troubleshooting',[
  ['clear','badge','Clear unread file count','Reset the tray and optional browser badges.','Clear count'],
@@ -187,6 +194,12 @@ function selectPage(i){
     c.onchange=()=>{const v=options?c.value:String(+c.checked);state[id]=v;sync();post('set:'+id+':'+v)};
    }
    row.append(c);group.append(row);
+   if(id==='checkUpdate'){
+    const notes=document.createElement('section');
+    notes.id='whatsNew';notes.hidden=true;
+    notes.innerHTML='<h3>What’s new</h3><ul></ul>';
+    group.append(notes);
+   }
    if(id==='pair')addonOptions(group,c);
   }
  }
@@ -210,7 +223,7 @@ function sync(){
  update('recipient',choices);
  for(const c of document.querySelectorAll('input,select')){
   if(c.type==='checkbox')c.checked=s[c.id]==='1';else c.value=s[c.id]??'0';
-  c.disabled=(c.id==='open'&&s.start!=='1')||(c.id==='recipient'&&s.remember==='1')||
+  c.disabled=(c.id==='weekly'&&s.updates==='0')||(c.id==='open'&&s.start!=='1')||(c.id==='recipient'&&s.remember==='1')||
    (['sound','fullscreen','preview','disconnect','seconds','monitor','corner','complete'].includes(c.id)&&s.alerts!=='1');
  }
  const desc=(id,t)=>{const c=$('#'+id);if(c)c.parentNode.querySelector('.desc').textContent=t};
@@ -226,6 +239,12 @@ function sync(){
  const check=$('#checkUpdate');
  if(check){
   const ready=s.updateAvailable==='1';
+  const time=t=>new Date(Number(t)*1000).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+  const retry=s.retryCheck==='1';
+  desc('weekly',s.updates==='0'?'Manual checks only.':ready?'An update is ready.':
+    s.checking==='1'?'Checking the update status…':!Number(s.checkDue)?'If offline, Zeph retries in an hour.':
+    (Number(s.checkedAt)?(retry?'Last attempt ':'Last checked ')+time(s.checkedAt)+' · ':'')+
+    (retry?'Retry ':'Next check ')+time(s.checkDue));
   check.disabled=s.checking==='1';
   check.textContent=ready?'Update and restart':'Check for updates';
   check.onclick=()=>post(ready?'action:installUpdate':'action:checkUpdate');
@@ -233,7 +252,16 @@ function sync(){
   const hint=$('#hint-checkUpdate');
   hint.setAttribute('role','status');
   const note=s.updateText||(s.updates==='0'?'Automatic updates are off.':'');
-  const line=['Version '+s.version,note].filter(Boolean).join(' · ');
+  const line=ready?note:['Version '+s.version,note].filter(Boolean).join(' · ');
+  const notes=$('#whatsNew'),text=ready?s.updateNotes||'':'';
+  if(notes.dataset.text!==text){
+   notes.dataset.text=text;
+   notes.hidden=!text;
+   notes.querySelector('ul').replaceChildren(...text.split('\n').filter(Boolean).map(item=>{
+    const li=document.createElement('li');li.textContent=item;return li;
+   }));
+   check.setAttribute('aria-describedby',text?'hint-checkUpdate whatsNew':'hint-checkUpdate');
+  }
   if(hint.textContent!==line)hint.textContent=line;
  }
  desc('folder',s.folder||'Windows Downloads');desc('device',s.device||'View this PC’s name in Zeph.');

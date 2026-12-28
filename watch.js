@@ -734,10 +734,16 @@
       const next=Array.from(document.querySelectorAll(cardSel)).find(c=>{
         const id=cardKey(c);return valid(id)&&!removed.has(id)&&!hidden.has(id);
       });
-      if(next&&document.querySelector('.zc-stream'))url.searchParams.set('pushId',cardKey(next));
+      const select=next&&document.querySelector('.zc-stream');
+      if(select)url.searchParams.set('pushId',cardKey(next));
       else url.searchParams.delete('pushId');
       if(redirect===url.href)return;
-      redirect=url.href;replaceView(url);
+      redirect=url.href;
+      // Zeph automatically reopens the first cached post on a bare URL change.
+      // Its own Close action also records that the user cleared the selection.
+      const close=!select&&document.querySelector('.zc-detail button[aria-label="Close"]');
+      if(close)close.click();
+      else replaceView(url);
     }
     function button(text,cls,action){
       const b=document.createElement('button');
@@ -802,7 +808,16 @@
         if(source.key!==feed()?.key)return close();
         if(removed.size){
           try{save(new Set([...hidden].filter(id=>!removed.has(id))))}catch{}
-          if(location.href===original)selectNext(removed);
+          if(incoming&&removed.has(incoming.id))incoming=null;
+          redirect='';
+          selectNext(removed);
+          // Drop only confirmed posts, even if the subsequent refresh fails.
+          try{
+            source.client.setQueriesData?.({queryKey:['pushes','all']},cache=>
+              cache?.pages?{...cache,pages:cache.pages.map(page=>({
+                ...page,data:page.data.filter(post=>!removed.has(post.pushId))
+              }))}:cache);
+          }catch{/* Always show the confirmed result and refresh, even if Zeph changes its cache. */}
         }
         const complete=removed.size===ids.size;
         done(complete?'Deleted from Zeph':stop?'Deletion stopped':'Couldn’t finish',
@@ -932,7 +947,7 @@
         hint.textContent='Posts are hidden on this PC. Use Clear inbox to restore them.';
         line.parentElement.append(hint);
       }else if(!none&&hint)hint.remove();
-      if(hidden.size)selectNext(hidden);
+      selectNext(hidden);
     }
     function postFor(card){
       let n=fiber(card);

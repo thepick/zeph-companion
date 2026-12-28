@@ -7,6 +7,7 @@
 *.msix
 *.log
 *.png
+!/addon/icon.png
 *.zip
 *.pfx
 *.pem
