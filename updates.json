@@ -3,9 +3,9 @@
     "zeph-companion@thepick.local": {
       "updates": [
         {
-          "version": "2026.12.27.2215",
-          "update_link": "https://raw.githubusercontent.com/thepick/zeph-companion/c9410e9555800d28ce1ac07c1c1ba2837ee67ead/Zeph-Companion.xpi",
-          "update_hash": "sha256:8aa685765a0418622f87d7e5ced1766a7c653b1c96d74c5998c757eb8690cc1e",
+          "version": "2026.12.28.802",
+          "update_link": "https://raw.githubusercontent.com/thepick/zeph-companion/6d088a0239178234ce2cca532752de77d9abf8dc/Zeph-Companion.xpi",
+          "update_hash": "sha256:c9615d2e896030b33db6d640b4a8312054b747573f3fb473a761e2e1c90c874f",
           "applications": {
             "gecko": {
               "strict_min_version": "140.0"
