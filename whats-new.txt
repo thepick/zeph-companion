@@ -1,3 +1,3 @@
-Larger arrowheads make the Zeph icon easier to see in the Windows tray and Explorer.
+The tray, Explorer, and the bundled Mozilla-signed add-on now share the larger arrowheads.
 The Windows 11 menu can now use the installed desktop icon. Future icon changes follow desktop updates.
 For an existing main menu, open Settings > Advanced > Troubleshooting > Repair Send to Zeph and approve the upgrade once per PC.

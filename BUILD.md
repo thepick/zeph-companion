@@ -40,7 +40,7 @@ With the desktop handler installed, run `.\menu-test.ps1` in Windows PowerShell.
 
 Microsoft.Web.WebView2 **1.0.3485.44** from [NuGet](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3485.44), archive SHA-256 **BC09150B179246AC90189649B13BE8E6B11B3AC200E817E18DF106E1F3CF489E**. The x64 loader and Win32 header are from the build/native directory. The included Microsoft license and notices apply to those components. Build checks require the expected hashes for the header, loader and add-on, plus a valid Microsoft loader signature.
 
-The optional browser add-on is Zeph Companion 2026.12.29.1214. Its source can be inspected as a ZIP archive inside the signed XPI. Changing that archive invalidates its signature.
+The optional browser add-on is Zeph Companion 2026.12.29.1258. Its source can be inspected as a ZIP archive inside the signed XPI. Changing that archive invalidates its signature.
 
 ## Versioning the optional Firefox / Zen add-on
 
