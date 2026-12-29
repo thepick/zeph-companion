@@ -9,13 +9,19 @@ I built this for my own use because I wanted to send files straight from File Ex
 - Right-click files in File Explorer to prepare a transfer. Check the destination before you press **Send**.
 - See new file counts in the Windows tray and choose whether to download incoming files automatically.
 - [Mirror Android notifications](GUIDE.md#android-phone-notifications-experimental) at the bottom right of your screen. This experimental feature is off by default. When enabled, it shows the app name and hides message previews unless you turn them on.
-- [Review missed notifications](GUIDE.md#notification-history) in an optional, searchable history on this PC. History starts off. Saving message previews or filenames requires separate permission.
-- [Choose how long alerts stay on screen](GUIDE.md#how-long-notifications-stay-on-screen). Alerts stack without covering one another. Choose **+N more** to see waiting alerts. Each timer runs only while its alert is visible.
+- [Review missed notifications](GUIDE.md#notification-history) in an optional, searchable history on this PC. History is off by default. You choose whether to save message previews or filenames.
+- [Choose how long alerts stay on screen](GUIDE.md#how-long-notifications-stay-on-screen). Click anywhere on the shaded **×** strip to dismiss one alert. Choose **+N more** to see waiting alerts. Each timer runs only while its alert is visible.
 - Open the desktop inbox from Firefox, Zen, Chrome or Brave, even when there are no new files. The optional extension can prepare drafts from links, image addresses and selected text.
+
+## Catch up on missed alerts
+
+Turn on **Settings → Notifications → Save notification history**. Right-click the tray icon and choose **Notification history** to find a phone alert, file transfer or connection warning. Reviewing alerts leaves the file badge unchanged.
+
+Companion keeps up to 200 entries for 24 hours by default. You can change both limits or keep the list only until you exit. [How storage and privacy work](GUIDE.md#notification-history)
 
 ## Get started
 
-1. [Download the latest Companion installer](https://github.com/thepick/zeph-companion/releases/latest) for Windows 10 or 11 (x64). Under **Assets**, choose the dated `.exe`. The Windows installer is unsigned.
+1. [Download the latest Companion installer](https://github.com/thepick/zeph-companion/releases/latest) for Windows 10 or 11 (x64). Under **Assets**, choose the dated `.exe`. The installer has no Windows publisher signature. [See how Companion verifies desktop updates.](GUIDE.md#update)
 2. Run setup. **Desktop app only** is enough unless you want the browser add-on. On Windows 11, choose **No** for the optional experimental menu package to keep **Send to Zeph** under **Show more options**.
 3. Sign in to the [official Zeph website](https://app.zeph.to/) inside the desktop window. The app uses Microsoft WebView2. The add-on requires no separate sign-in.
 

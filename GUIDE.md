@@ -2,7 +2,7 @@
 
 [Back to the project overview](README.md)
 
-This unofficial Windows app and its optional Firefox and Zen add-on are my personal project. I’m not affiliated with Zeph or its team. For help with Companion, [open a GitHub issue](https://github.com/thepick/zeph-companion/issues).
+This unofficial Windows app and its optional browser extensions are my personal project. I’m not affiliated with Zeph or its team. For help with Companion, [open a GitHub issue](https://github.com/thepick/zeph-companion/issues).
 
 The desktop app opens the [official Zeph website](https://app.zeph.to/) in Microsoft WebView2. Sign in with your own Zeph account. In this guide, **Zeph** also appears in menu names and commands in the Companion app.
 
@@ -12,7 +12,7 @@ The desktop app opens the [official Zeph website](https://app.zeph.to/) in Micro
 
 1. Run **Zeph-Companion-Setup-YYYY-MM-DD_HH-MM.exe** on x64 Windows 10 or 11. Leave **Desktop app only** selected, or choose **Desktop app + Firefox / Zen add-on**. Keep **Start with Windows** checked to start in the tray at Windows sign-in. Select **Install and open**.
 2. If you chose an add-on, approve it in the selected browser and pin the toolbar icon. Sign in to Zeph only in the desktop window. Keep the language set to English for incoming alerts. The title changes to **Inbox open** when the app recognizes the inbox.
-3. Select **Zeph > Test notification**. This checks Windows notifications without sending a file. Close the window. Click the Zeph icon near the clock to bring it back. Look under the hidden-icons arrow if necessary.
+3. Select **Zeph > Test notification**. Click anywhere on the shaded strip along the right edge of the sample to dismiss it. This test sends nothing and stays out of notification history. Close the window. Click the Zeph icon near the clock to bring it back. Look under the hidden-icons arrow if necessary.
 
 The desktop app installs for your Windows account. It uses Microsoft’s [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download). If it’s missing, use the Microsoft Evergreen Runtime installer or contact IT.
 
@@ -39,11 +39,11 @@ When a file arrives in Streams, Companion selects it and shows its details witho
 
 ## Update
 
-The installer name shows the build date and 24-hour time in Bangkok. Windows Properties and Installed apps show the same stamp as **YYYY.MM.DD.HHMM**.
+The installer name shows the build date and 24-hour time in Bangkok. Windows Properties and Installed apps show the same stamp as **YYYY.MM.DD.HHmm**.
 
 Open **Settings > Advanced > Updates** and select **Check for updates**. When an update is available, **What’s new** shows a short list of changes for that version. If the summary is missing or can’t be verified, you can still update. Select **Update and restart** when you’re ready. Zeph closes Settings and restarts itself. A visible inbox reopens, and a minimized app returns to the tray. You can do this even with automatic updates turned off. If Zeph is busy, finish transfers and close any draft or dialog before trying again.
 
-With **Automatic updates** on, choose **Daily** (the default) or **Weekly** under **Check frequency**. Zeph checks GitHub every 24 hours or seven days from the last successful check, including a manual check. Restarting Zeph keeps that schedule unless Settings warns that the check time applies only to the current session. A first or overdue check runs about 45 seconds after launch. A failed check, including when offline, retries hourly while Zeph runs. You can also check manually when back online. An update waiting in memory is checked again after a restart. Background installation waits for the tray, closed Settings, no detected draft or dialog, and no active download. Paused and resumable downloads also delay both types of restart. Use **Zeph > Downloads** to resume or cancel them. Finish uploads before minimizing. Both update paths verify the signed release metadata and installer SHA-256 before starting the installer. A small panel shows progress and confirms the installed version. Zeph keeps your local profile and settings. Zeph controls session renewal.
+With **Automatic updates** on, choose **Daily** (the default) or **Weekly** under **Check frequency**. Zeph checks GitHub every 24 hours or seven days from the last successful check, including a manual check. Restarting Zeph keeps that schedule unless Settings warns that the check time applies only to the current session. A first or overdue check runs about 45 seconds after launch. A failed check, including when offline, retries hourly while Zeph runs. You can also check manually when back online. An update waiting in memory is checked again after a restart. For a background update, minimize Companion to the tray and close Settings, notification history and any popups. Drafts, dialogs and active downloads delay installation. Paused and resumable downloads also delay both types of restart. Use **Zeph > Downloads** to resume or cancel them. Finish uploads before minimizing. Both update paths verify the signed release metadata and installer SHA-256 before starting the installer. A small panel shows progress and confirms the installed version. Zeph keeps your local profile and settings. Zeph controls session renewal.
 
 Only published stable releases trigger desktop updates. Firefox and Zen check for add-on updates separately.
 
@@ -53,7 +53,7 @@ Update checks use a separate HTTPS connection to GitHub. GitHub receives ordinar
 
 ## Uninstall
 
-Use **Settings > Apps > Zeph Companion Desktop > Uninstall** or select the same entry in Revo. Confirm once. This erases the desktop sign-in, local keys, cache, startup command, app shortcut, Explorer integration, browser helper registration, matching tray setting and installed files. Keep another approved Zeph device available for future sign-in. The removal helper uses Windows PowerShell to delete its temporary copy.
+Use **Settings > Apps > Zeph Companion Desktop > Uninstall** or select the same entry in Revo. Confirm once. This erases the desktop sign-in, saved notification history, local keys, cache, startup command, app shortcut, Explorer integration, browser helper registration, matching tray setting and installed files. Keep another approved Zeph device available for future sign-in. The removal helper uses Windows PowerShell to delete its temporary copy.
 
 The optional extension is a separate installation. Remove it from **Extensions** in Zen or Firefox if you no longer use it. The uninstaller leaves your online account, downloads, original installer, shared WebView2 runtime and unrelated files alone. Windows and browser history can remain.
 
@@ -82,15 +82,26 @@ Automatic downloads and filename previews start off. Automatic downloads work wh
 
 ## Notification history
 
-Open **Settings → Notifications → Notification history** and turn on **Save notification history**. History starts empty. It records new alerts while Companion is running and Windows is unlocked. It cannot retrieve older Android notifications. Phone alerts still require working [phone mirroring](#android-phone-notifications-experimental). Test popups are excluded.
+History is off by default. To start saving alerts on this PC, open **Settings → Notifications** and turn on **Save notification history**. Under **Notification history**, choose which categories to keep.
 
-Choose **Notification history** from the Zeph menu or right-click the tray icon. The newest alerts appear first, with local times. Search the list or choose **Phone**, **Files & transfers** or **System**. Dismissing a popup or removing an alert on your phone leaves its history entry in place. Opening history leaves your inbox and file badge alone.
+History starts empty and records new alerts while Companion is running, the inbox has identified the device and Windows is unlocked. It cannot retrieve older Android notifications. Phone alerts require [phone mirroring](#android-phone-notifications-experimental). Test popups are excluded.
+
+Choose **Zeph → Notification history**, or right-click the tray icon and choose **Notification history**. You can also use **Open history** in notification settings. The newest alerts appear first, with local times. Search the list or choose **Phone**, **Files & transfers** or **System**. Dismissing a popup or removing an alert on your phone leaves its history entry in place. Opening history leaves your inbox and file badge alone.
 
 - **Mark reviewed** removes the New label from all current entries, including filtered results. It leaves newer arrivals alone.
 - The trash button deletes one entry. **Clear all** asks for confirmation and covers all filters. Alerts received during confirmation stay in the list. These actions affect only Companion’s local history.
 - The default limit is 200 entries or 24 hours, whichever comes first. Choose 1 hour, 6 hours, 24 hours, 3 days, 7 days or **Until cleared**. The entry limit still applies. You can choose 50, 100, 200 or 500 entries. Older entries expire while running or when history next opens for that account.
 
-**Privacy.** Phone alerts save the app name by default. Saving a short message or filename requires both the matching popup preview setting and a separate history switch. Messages can contain private information or sign-in codes. Turning off either switch removes the corresponding saved details. Turning off a category removes its entries. If Companion cannot safely edit a hidden account’s history when you restrict what is saved, it clears that history.
+### Choose what to save
+
+Phone history shows the app name by default. To save more detail, enable both switches in the relevant row under **Settings → Notifications**.
+
+| Detail | Popup setting | History setting |
+| --- | --- | --- |
+| Short phone message | Show message previews | Save message previews |
+| Filename | Show filenames in notifications | Save filenames |
+
+Keep the corresponding history category enabled. Messages can contain private information or sign-in codes. Turning off either switch removes the corresponding saved details. Turning off a category removes its entries. If Companion cannot safely edit a hidden account’s history when you restrict what is saved, it clears that history.
 
 **Keep history between sessions** saves an encrypted file under your Windows account when Companion can identify the signed-in Zeph account and device. The file stays on this PC. Other programs running as your Windows user may be able to read it. Turning this option off deletes the file and keeps the current list in memory until exit. If Companion can identify the device alone, temporary entries are discarded when the account is confirmed. If the inbox has not identified a device, saved history stays hidden and capture waits.
 
@@ -102,7 +113,13 @@ Open **Settings → Notifications → Placement and timing**. Set **Phone notifi
 
 Choose **3, 5, 10, 15 or 30 seconds**, **1 minute**, **Custom…** or **Until dismissed**. For a custom time, enter a whole number from 1 to 300 seconds and select **Save**. **Cancel** or **Esc** discards the edit. Changes apply to the next popup. Both durations default to 5 seconds. On upgrade, other alerts keep their old duration. Phone alerts start with the time they previously used, including 10 seconds if the old setting was longer or indefinite.
 
-New alerts stack at the selected corner. Phone alerts always use the bottom right. Click anywhere on the shaded strip with the **×** at the right edge to dismiss one alert. Clicking the message itself opens the inbox for desktop alerts or dismisses a phone alert. The remaining alerts move together to fill the gap.
+### Dismiss one alert or clear the stack
+
+New alerts stack at the selected corner. Phone alerts always use the bottom right.
+
+- **Dismiss one alert** by clicking anywhere on the shaded strip along its right edge, even above or below the **×**. The remaining alerts close the gap. A saved [history entry](#notification-history) stays in the list.
+- **Click the message** to open the inbox for a desktop alert. Clicking a phone message dismisses the popup on this PC.
+- **Dismiss all notifications** in the tray menu clears visible and waiting popups. It leaves history intact.
 
 When the screen fills up, click **+N more** to bring a waiting alert into view. You can also choose **Show waiting notification** from the tray menu. Each timer runs only while its alert is visible.
 
@@ -158,6 +175,8 @@ Starting with **2026.12.27.2149**, Firefox and Zen use the same [GitHub update f
 If you used the older tab-based add-on, install the new version from the updated desktop app. Your existing Zeph browser session and its device registration remain yours to manage. The update never signs you out or removes devices.
 
 ## Support and privacy
+
+[Notification history](#notification-history) explains what Companion can save on this PC, when entries expire and how to remove them. The browser extensions never receive the history list.
 
 - If an update reports a blocked installer, exit Zeph. Paste `%LOCALAPPDATA%\Programs\Zeph Companion Desktop` into File Explorer’s address bar. Move only **ZephUpdate.exe** to a separate backup folder without opening it. Leave **Zeph.exe** and **Profile** in place. Reopen Zeph and check for updates again.
 - If Explorer cannot pass files to Zeph, check whether you started Zeph as administrator. Choose **Exit Zeph** from the tray and reopen it normally from Start.
