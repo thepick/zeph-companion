@@ -1,0 +1,125 @@
+// Included by bridge.cpp. The page identifies the banner. Windows owns consent,
+// session safety, and display. A phone event can never perform an inbox action.
+#include <wtsapi32.h>
+#pragma comment(lib,"wtsapi32.lib")
+API BOOL display_phone_notice(HWND,LPCWSTR,LPCWSTR,int,int,int,int);
+API void dismiss_phone_notice();
+
+namespace mirror {
+unsigned epoch=1;
+ULONGLONG last=0,active=0,pending=0;
+bool registered=false,paused=false,locked=false;
+
+void reset(){
+ ++epoch;
+ last=active=pending=0;
+ dismiss_phone_notice();
+}
+unsigned generation(){return epoch;}
+bool enabled(){
+ return registered&&!paused&&!locked&&prefs::on(L"phone")&&prefs::on(L"alerts");
+}
+void start(){
+ registered=WTSRegisterSessionNotification(mainwin,NOTIFY_FOR_THIS_SESSION)!=FALSE;
+}
+void stop(){
+ reset();
+ if(registered)WTSUnRegisterSessionNotification(mainwin);
+ registered=false;
+}
+bool unlocked(){
+ LPWSTR data=nullptr;DWORD size=0;
+ if(!WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE,WTS_CURRENT_SESSION,WTSSessionInfoEx,&data,&size))return false;
+ auto info=reinterpret_cast<WTSINFOEXW*>(data);
+ bool ok=info&&size>=sizeof(WTSINFOEXW)&&info->Level==1&&
+  info->Data.WTSInfoExLevel1.SessionState==WTSActive&&
+  info->Data.WTSInfoExLevel1.SessionFlags==WTS_SESSIONSTATE_UNLOCK;
+ WTSFreeMemory(data);
+ return ok;
+}
+bool valid(const wstring& s,size_t limit){
+ if(s.size()>limit)return false;
+ for(size_t i=0;i<s.size();++i){
+  auto c=s[i];
+  if(c<32||(c>=127&&c<=159)||(c>=0x2028&&c<=0x202e)||(c>=0x2066&&c<=0x2069)||IS_LOW_SURROGATE(c))return false;
+  if(IS_HIGH_SURROGATE(c)&&(++i==s.size()||!IS_LOW_SURROGATE(s[i])))return false;
+ }
+ return true;
+}
+bool fresh(ULONGLONG sent){
+ FILETIME ft{};GetSystemTimeAsFileTime(&ft);
+ const auto now=((ULONGLONG(ft.dwHighDateTime)<<32)|ft.dwLowDateTime)/10000-11644473600000ULL;
+ return sent<=now+100&&now<=sent+4000;
+}
+bool background(){
+ auto h=GetForegroundWindow();
+ return !h||GetAncestor(h,GA_ROOTOWNER)!=mainwin;
+}
+bool inbox(LPCWSTR page){
+ if(!trusted(page))return false;
+ wchar_t next=page[_countof(home)-1];
+ return !next||next==L'?'||next==L'#';
+}
+void post(ULONGLONG id,ULONGLONG sent,const wstring& app,const wstring& line){
+ if(!enabled()||!background()||!fresh(sent)||!unlocked()||id<=last||
+    app.empty()||!valid(app,96)||!valid(line,240)||(!line.empty()&&!prefs::on(L"phonePreview")))return;
+ last=pending=id;
+ auto session=epoch;
+ // Recheck the effective permission in the top-level document asynchronously.
+ // No permission prompt or profile write. Reject missing APIs and stale callbacks.
+ auto hr=web->ExecuteScript(L"location.pathname==='/' && window.Notification?.permission==='denied'",
+   Callback<ICoreWebView2ExecuteScriptCompletedHandler>(
+  [session,id,sent,app,line](H result,LPCWSTR resultJson)->H{
+   if(session!=epoch||pending!=id)return S_OK;
+   pending=0;
+   if(FAILED(result)||!resultJson||wcscmp(resultJson,L"true")||!web||!enabled()||!fresh(sent)||!background()||!unlocked())return S_OK;
+   LPWSTR page=nullptr;
+   bool same=SUCCEEDED(web->get_Source(&page))&&inbox(page);
+   CoTaskMemFree(page);
+   if(!same||(!line.empty()&&!prefs::on(L"phonePreview")))return S_OK;
+   int screen=_wtoi(prefs::opt.at(L"monitor").c_str());
+   if(screen>notice_monitors())screen=0;
+   if(display_phone_notice(mainwin,app.c_str(),line.c_str(),_wtoi(prefs::opt.at(L"seconds").c_str()),
+      screen,prefs::on(L"sound"),prefs::on(L"fullscreen")))active=id;
+   return S_OK;
+  }).Get());
+ if(FAILED(hr))pending=0;
+}
+bool number(const wstring& s,ULONGLONG& n){
+ if(s.empty()||s.size()>15||s.find_first_not_of(L"0123456789")!=wstring::npos)return false;
+ n=_wcstoui64(s.c_str(),nullptr,10);
+ return n&&s==std::to_wstring(n);
+}
+void receive(LPCWSTR msg,LPCWSTR page){
+ if(wcsnlen(msg,401)>400)return;
+ std::wistringstream input(msg);
+ wstring field,action;
+ std::getline(input,field,L':');
+ if(!std::getline(input,action,L':')||!std::getline(input,field,L':')||field!=std::to_wstring(epoch))return;
+ if(action==L"reset"&&input.eof()){reset();prefs::sync();return;}
+ ULONGLONG id{},sent{};
+ if(!std::getline(input,field,L':')||!number(field,id))return;
+ if(action==L"close"&&input.eof()){
+  if(id==pending)pending=0;
+  if(id==active){active=0;dismiss_phone_notice();}
+  return;
+ }
+ if(action!=L"post"||!inbox(page)||!std::getline(input,field,L':')||!number(field,sent))return;
+ wstring app,line;
+ if(!std::getline(input,app,L'\t')||!std::getline(input,line,L'\n')||input.eof()||input.peek()!=WEOF)return;
+ post(id,sent,app,line);
+}
+}
+
+API void phone_session(UINT message,WPARAM kind){
+ if(message==WM_WTSSESSION_CHANGE){
+  if(kind==WTS_SESSION_LOCK)mirror::locked=true;
+  if(kind==WTS_SESSION_UNLOCK)mirror::locked=false;
+ }
+ if(message==WM_POWERBROADCAST){
+  if(kind!=PBT_APMSUSPEND&&kind!=PBT_APMRESUMEAUTOMATIC&&kind!=PBT_APMRESUMESUSPEND)return;
+  mirror::paused=kind==PBT_APMSUSPEND;
+ }
+ mirror::reset();
+ if(web)prefs::sync();
+}

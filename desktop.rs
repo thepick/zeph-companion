@@ -8,6 +8,7 @@ extern "system" {
     fn popup(w: usize, menu: usize);
     fn init_view(w: usize, dll: W, data: W, js: W) -> i32;
     fn close_view();
+    fn phone_session(message:u32, kind:usize);
     fn size_view();
     fn focus_view();
     fn focus_download();
@@ -333,7 +334,7 @@ unsafe fn dispatch(w: usize, id: usize) -> Res<()> {
   10=>{if dialog("Open Zeph in your default browser? This is a separate session. Signing in there won’t connect the desktop app or enable tray alerts.",0x24)==6{open("https://app.zeph.to/")}},
   #[cfg(qa)] 71=>simulate(),
   #[cfg(qa)] 73=>simulated_inbox(),
-    #[cfg(qa)] 74..=84=>test_panel(id as i32),
+  #[cfg(qa)] 74..=89=>test_panel(id as i32),
 
   _=>{}
  }
@@ -355,6 +356,8 @@ unsafe extern "system" fn proc(w: usize, m: u32, a: usize, b: isize) -> isize {
         return 0;
     }
     match m {
+        #[cfg(qa)]
+        0x8060 => return idle_for_update(w,false) as isize,
         0x4a=>{
             let mut buf=vec![0u16;CAP];
             let n=receive_file(a,b,buf.as_mut_ptr());
@@ -467,6 +470,10 @@ unsafe extern "system" fn proc(w: usize, m: u32, a: usize, b: isize) -> isize {
         }
         0x10 => if option_enabled(1)!=0 {hide(w)} else {DestroyWindow(w);},
         0x1a => refresh_options(),
+        0x2b1 | 0x218 => { // WM_WTSSESSION_CHANGE / WM_POWERBROADCAST
+            phone_session(m,a);
+            return DefWindowProcW(w,m,a,b)
+        },
         0x05 => {
             if a == 1 {
                 hide(w)

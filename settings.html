@@ -98,6 +98,8 @@ const pages=[
  ['sound','sound','Play a sound',''],
  ['fullscreen','focus','Show over full-screen apps',''],
  ['preview','preview','Show filenames in notifications','Include filenames when Zeph makes them available.'],
+ ['phone','bell','Phone notifications','Keep the inbox open in the background and block Zeph web notifications in Companion. Alerts appear at bottom right for up to 10 seconds.'],
+ ['phonePreview','preview','Show message previews','May reveal private messages, names, or codes. Off by default.'],
  ['badge','badge','Show unread file count','Show the tray count even when desktop alerts are off.'],
  ['disconnect','link','Notify when disconnected','Alert me if Zeph goes offline or needs sign-in.']]],
  ['Placement and timing',[
@@ -221,7 +223,8 @@ function sync(){
  for(const c of document.querySelectorAll('input,select')){
   if(c.type==='checkbox')c.checked=s[c.id]==='1';else c.value=s[c.id]??'0';
   c.disabled=(c.id==='weekly'&&s.updates==='0')||(c.id==='open'&&s.start!=='1')||(c.id==='recipient'&&s.remember==='1')||
-   (['sound','fullscreen','preview','disconnect','seconds','monitor','corner','complete'].includes(c.id)&&s.alerts!=='1');
+   (['sound','fullscreen','preview','phone','phonePreview','disconnect','seconds','monitor','corner','complete'].includes(c.id)&&s.alerts!=='1')||
+   (c.id==='phonePreview'&&s.phone!=='1');
  }
  const desc=(id,t)=>{const c=$('#'+id);if(c)c.parentNode.querySelector('.desc').textContent=t};
  const unavailable=s.recipient&&!s.devices?.includes(s.recipient);

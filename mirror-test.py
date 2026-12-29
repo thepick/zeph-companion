@@ -1,0 +1,107 @@
+"""Render the real watch script against a synthetic Zeph inbox with no network."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+fixture = r"""
+window.sent=[];
+Object.defineProperty(Notification,'permission',{value:'denied',configurable:true});
+localStorage.setItem('zeph_device_id','this');
+window.chrome.webview={addEventListener(k,f){this[k]=f},postMessage(v){if(v.startsWith('phone:'))sent.push(v)}};
+window.WebSocket=class extends EventTarget{
+ constructor(){super();this.url='wss://ws.zeph.to/'}
+ fire(key,action='posted',origin='wss://ws.zeph.to'){
+   this.dispatchEvent(new MessageEvent('message',{origin,data:JSON.stringify({type:'ephemeral',
+     data:{subtype:'mirror',action,notification:{notificationKey:key,appName:'',timestamp:0},encrypted:{}}})}))
+ }
+};
+window.connect=()=>{window.ws=new WebSocket();ws.dispatchEvent(new Event('open'))};
+window.optionsFor=(generation='1',preview='0',phone='1')=>chrome.webview.message({data:{
+ zephPrefs:'1',phone,phonePreview:preview,phoneGeneration:generation}});
+window.render=(key,app='LINE',line='TEST PRIVATE 853',toast=app,age=0)=>{
+ const row=document.createElement('div');
+ row.className='mx-5 mb-2 flex items-center gap-3 bg-primary/5 border border-primary/10 px-3 py-2.5';
+ row.innerHTML='<button type="button"><div><svg></svg></div><div><p class="truncate"></p><p class="truncate"></p></div></button><button aria-label="Close"></button>';
+ row.querySelector('p').textContent=app;
+ row.querySelector('p+p').textContent=line;
+ if(key)row.__reactFiber$sample={return:{return:{key:key+'_'+(Date.now()-age)}}};
+ document.body.append(row);
+ if(toast){
+  const t=document.createElement('div');
+  t.innerHTML='<div data-sonner-toast><div data-title></div><div data-description></div></div>';
+  t.setAttribute('data-sonner-toaster','');t.querySelector('[data-title]').textContent=toast;
+  t.querySelector('[data-description]').textContent=line;document.body.append(t);
+ }
+};
+"""
+with sync_playwright() as p:
+ b=p.chromium.launch(channel='msedge',headless=True)
+ page=b.new_page()
+ errors=[]
+ page.on('pageerror',lambda e:errors.append(str(e)))
+ page.route('**/*',lambda r:r.fulfill(content_type='text/html',body='<button data-shortcut="new">New</button>'))
+ page.add_init_script(fixture+Path('watch.js').read_text(encoding='utf8'))
+ page.goto('https://app.zeph.to/')
+ def run(js):
+  page.evaluate(js)
+  page.wait_for_timeout(65)
+  assert not errors,errors
+ def posts():
+  return page.evaluate("sent.filter(s=>s.startsWith('phone:post:'))")
+ def fresh():
+  page.goto('https://app.zeph.to/')
+  run("connect();optionsFor()")
+  assert page.evaluate("location.pathname==='/' && Notification.permission==='denied' && localStorage.zeph_device_id==='this'")
+ run("connect();optionsFor();ws.fire('id1');render('id1')")
+ assert len(posts())==1 and 'LINE' in posts()[0] and 'PRIVATE' not in str(posts()) and 'id1' not in posts()[0],posts()
+ run("ws.fire('id1');render('id1')")
+ assert len(posts())==1
+ run("ws.fire('id1','removed')")
+ assert page.evaluate("sent.some(s=>s.startsWith('phone:close:'))")
+ run("ws.fire('id1');render('id1')")
+ assert len(posts())==2 and 'PRIVATE' not in str(posts())
+ fresh()
+ run("optionsFor('2','1');ws.fire('id2');render('id2','แชต 🐘')")
+ assert len(posts())==1 and 'TEST PRIVATE 853' in posts()[0]
+ for js in [
+  "ws.fire('a');render('wrong')",
+  "ws.fire('a');render('')",
+  "ws.fire('a');render('a','LINE','private','Mail')",
+  "ws.fire('a');render('a','LINE','private',null)",
+  "ws.fire('a');render('a','LINE','private','LINE',8000)",
+  "ws.fire('a');ws.fire('a');render('a')",
+  "ws.fire('a');ws.fire('b');render('b');render('a')",
+  "ws.fire('a');ws.fire('a','removed');ws.fire('b');render('a')",
+  "ws.fire('a');ws.fire('a','removed');ws.fire('a');render('a')",
+  "render('a');ws.fire('a')",
+  "ws.fire('a');optionsFor('2','0','0');optionsFor('3');render('a')",
+  "ws.fire('a');history.pushState({},'', '/login');render('a')",
+  "ws.fire('a');render('a');document.querySelector('[data-sonner-toast]').appendChild(document.createElement('button')).dataset.button=''",
+  "ws.fire('a');render('a');document.querySelector('[data-sonner-toaster]').append(document.querySelector('[data-sonner-toast]').cloneNode(true))",
+  "optionsFor('2','1');ws.fire('a');render('a');document.querySelector('[data-description]').textContent='mismatched'",
+  "ws.fire('a');optionsFor('2');render('a')",
+  "ws.fire('a');localStorage.setItem('zeph_device_id','other');render('a')",
+  "ws.fire('a');ws.dispatchEvent(new Event('close'));render('a')",
+  "ws.fire('a');history.pushState({},'', '/settings');render('a')",
+  "ws.fire('a','posted','wss://example.com');render('a')",
+  "ws.fire('');render('a')",
+  "let prev=ws;connect();prev.fire('a');render('a')",
+  "optionsFor('2','1','0');ws.fire('a');render('a')",
+  "Object.defineProperty(Notification,'permission',{value:'granted'});ws.fire('a');render('a')",
+  "Object.defineProperty(Notification,'permission',{value:'default'});ws.fire('a');render('a')",
+  "ws.fire('a');render('a','Bad\\u202ename')",
+  "ws.fire('a');render('a','A'.repeat(200))",
+ ]:
+  fresh();run(js)
+  assert not posts(),js
+ fresh();run("ws.fire('a')")
+ run("render('a')")
+ assert len(posts())==1
+ fresh();run("ws.fire('a');window.testClock=Date.now()+6000;Date.now=()=>testClock;render('a')")
+ assert not posts()
+ fresh();run("ws.fire('a');render('a');ws.dispatchEvent(new Event('close'));connect();optionsFor('2')")
+ run("ws.fire('b');render('b')")
+ assert len(posts())==1
+ fresh();run("ws.fire('a');render('a');Object.defineProperty(document.querySelector('p+p'),'textContent',{get(){throw Error('private preview accessed')}})")
+ assert len(posts())==1 and 'PRIVATE' not in str(posts())
+ print('PASS mirror matching, redaction, permissions, stale sessions and ambiguity')
+ b.close()

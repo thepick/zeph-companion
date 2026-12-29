@@ -22,6 +22,7 @@ static bool trusted(const wchar_t* s){return s&&!wcsncmp(s,home,_countof(home)-1
 #include "panel.inc"
 #include "downloads.inc"
 #include "permission.inc"
+#include "mirror.inc"
 API BOOL update_idle(BOOL requested){
  return (requested || !IsWindowVisible(prefs::wnd)) && (!prefs::wnd || IsWindowEnabled(prefs::wnd)) &&
         IsWindowEnabled(mainwin) && prefs::messages.empty() && prefs::saving.empty() && !download_request::pending;
@@ -38,6 +39,7 @@ API void size_view(){
 }
 API void focus_view(){if(controller&&IsWindowVisible(mainwin))controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);}
 API void close_view(){
+ mirror::stop();
  download_request::cancel();
  if(prefs::wnd)DestroyWindow(prefs::wnd);
  prefs::environment.Reset();
@@ -60,7 +62,30 @@ static BOOL post_to_site(const wstring& message){
 API BOOL draft_text(LPCWSTR value){return value&&*value&&post_to_site(wstring(L"draft:")+value);}
 API void open_inbox(){post_to_site(L"open-inbox");}
 #ifdef QA
+// Isolated Trial profile only. Load a synthetic inbox without contacting Zeph.
+static bool phone_fixture(){
+ return std::filesystem::is_regular_file(std::filesystem::path(prefs::installRoot)/L"fixture"/L"mirror.html");
+}
+static H start_phone_fixture(){
+ ComPtr<ICoreWebView2_3> mapping;
+ ComPtr<ICoreWebView2_13> view;ComPtr<ICoreWebView2Profile> base;ComPtr<ICoreWebView2Profile4> profile;
+ auto folder=std::filesystem::path(prefs::installRoot)/L"fixture";
+ if(FAILED(web.As(&mapping))||FAILED(mapping->SetVirtualHostNameToFolderMapping(L"app.zeph.to",
+    folder.c_str(),COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY))||
+    FAILED(web.As(&view))||FAILED(view->get_Profile(&base))||FAILED(base.As(&profile)))return E_FAIL;
+ return profile->SetPermissionState(COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS,home,COREWEBVIEW2_PERMISSION_STATE_DENY,
+  Callback<ICoreWebView2SetPermissionStateCompletedHandler>([](H result)->H{
+   if(FAILED(result))event(7,result);
+   else if(web)web->Navigate(L"https://app.zeph.to/mirror.html");
+   return S_OK;
+  }).Get());
+}
 API void test_panel(int id){
+ if(id>=85&&id<=89&&web&&phone_fixture()){
+  if(id==87)prefs::set(L"phonePreview",prefs::on(L"phonePreview")?L"0":L"1");
+  else if(id==88)prefs::set(L"phone",prefs::on(L"phone")?L"0":L"1");
+  else web->ExecuteScript((L"window.firePhone("+std::to_wstring(id)+L")").c_str(),nullptr);
+ }
  if(id==84)prefs::action(L"action:reset");
  if(id==83)prefs::set(L"auto",prefs::on(L"auto")?L"0":L"1");
  if(id==82&&web&&prefs::safeFolder(prefs::opt[L"folder"])){
@@ -147,12 +172,13 @@ static H setup_view(ICoreWebView2Controller* c,const wstring& script){
  settings->put_AreDevToolsEnabled(FALSE);
  prefs::downloads();
  download_request::install();
+ mirror::start();
  EventRegistrationToken t{};
  if(FAILED(hr=web->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>(
   [](ICoreWebView2*,ICoreWebView2NavigationStartingEventArgs* a)->H{
    download_request::cancel();
    cancel_files();LPWSTR url=nullptr;BOOL user=FALSE;a->get_Uri(&url);a->get_IsUserInitiated(&user);
-   if(!trusted(url)){a->put_Cancel(TRUE);link(url,user);}else event(1);
+   if(!trusted(url)){a->put_Cancel(TRUE);link(url,user);}else{mirror::reset();event(1);}
    CoTaskMemFree(url);return S_OK;
  }).Get(),&t)))return hr;
  if(FAILED(hr=web->add_NewWindowRequested(Callback<ICoreWebView2NewWindowRequestedEventHandler>(
@@ -176,12 +202,18 @@ static H setup_view(ICoreWebView2Controller* c,const wstring& script){
    LPWSTR url=nullptr,msg=nullptr,current=nullptr;
    a->get_Source(&url);v->get_Source(&current);
    if(trusted(url)&&trusted(current)&&SUCCEEDED(a->TryGetWebMessageAsString(&msg))&&msg){
-    if(!wcscmp(msg,L"file"))event(3,1);
+    if(!wcsncmp(msg,L"phone:",6)){
+     // The COM string accessor stops at an embedded NUL.
+     LPWSTR json=nullptr;
+     if(SUCCEEDED(a->get_WebMessageAsJson(&json))&&json&&!wcsstr(json,L"\\u0000"))mirror::receive(msg,current);
+     CoTaskMemFree(json);
+    }
+    else if(!wcscmp(msg,L"file"))event(3,1);
     else if(!wcsncmp(msg,L"files:",6)&&msg[6]>=L'1'&&msg[6]<=L'5'&&!msg[7])event(3,msg[6]-L'0');
     else if(!wcscmp(msg,L"push"))event(4);
-    else if(!wcscmp(msg,L"ready"))event(2);
-    else if(!wcscmp(msg,L"offline"))event(5);
-    else if(!wcscmp(msg,L"login"))event(8);
+    else if(!wcscmp(msg,L"ready")){prefs::sync();event(2);}
+    else if(!wcscmp(msg,L"offline")){mirror::reset();event(5);}
+    else if(!wcscmp(msg,L"login")){mirror::reset();event(8);}
     else if(!wcscmp(msg,L"page"))event(9);
     else if(!wcscmp(msg,L"occupied-ui"))event(10);
     else if(!wcscmp(msg,L"text-staged"))event(18);
@@ -196,19 +228,40 @@ static H setup_view(ICoreWebView2Controller* c,const wstring& script){
  if(FAILED(hr=web->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>(
   [](ICoreWebView2*,ICoreWebView2NavigationCompletedEventArgs* a)->H{
    BOOL ok=FALSE;a->get_IsSuccess(&ok);COREWEBVIEW2_WEB_ERROR_STATUS s{};a->get_WebErrorStatus(&s);
+   // A failed or canceled navigation can leave the previous inbox alive.
+   if(!ok&&download_request::active())prefs::sync();
    if(!ok&&s!=COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED)event(6,(H)s);
    if(ok)focus_view();return S_OK;
  }).Get(),&t)))return hr;
  web->add_ProcessFailed(Callback<ICoreWebView2ProcessFailedEventHandler>(
   [](ICoreWebView2*,ICoreWebView2ProcessFailedEventArgs* a)->H{
    COREWEBVIEW2_PROCESS_FAILED_KIND k{};a->get_ProcessFailedKind(&k);
+   mirror::reset();
    if(k==COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED)event(7,E_FAIL);
-   else if(k==COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED)event(6);return S_OK;
+   else if(k==COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED)event(6);
+   else if(download_request::active())prefs::sync();
+   return S_OK;
  }).Get(),&t);
  size_view();controller->put_IsVisible(TRUE);
- return web->AddScriptToExecuteOnDocumentCreated(script.c_str(),
+ LPCWSTR injected=script.c_str();
+#ifdef QA
+ wstring testScript;
+ if(phone_fixture()){
+  testScript=L"window.WebSocket=class extends EventTarget{constructor(){super();this.url='wss://ws.zeph.to/'}};"+script;
+  injected=testScript.c_str();
+ }
+#endif
+ return web->AddScriptToExecuteOnDocumentCreated(injected,
   Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>(
-    [](H result,LPCWSTR)->H{if(FAILED(result))event(7,result);else navigate();return S_OK;}).Get());
+    [](H result,LPCWSTR)->H{
+#ifdef QA
+     if(SUCCEEDED(result)&&phone_fixture()){
+      result=start_phone_fixture();
+      if(SUCCEEDED(result))return S_OK;
+     }
+#endif
+     if(FAILED(result))event(7,result);else navigate();return S_OK;
+    }).Get());
 }
 API H init_view(HWND w,LPCWSTR dll,LPCWSTR data,LPCWSTR js){
  mainwin=w;

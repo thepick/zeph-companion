@@ -71,6 +71,7 @@
       return;
     }
     if(e.data?.zephPrefs!=='1')return;
+    if(options.phoneGeneration!==e.data.phoneGeneration)phone.clear();
     options=e.data;applyAppearance();
   });
   function publish(){
@@ -192,6 +193,7 @@
     let host,root,details,summary,strip,list,notice,manage,refresh,timer,anchor,attempted=false,socketId='';
     const current=()=>localStorage.getItem('zeph_device_id')||'';
     function reset(){
+      phone.clear(true);
       cutoff=accepted=++seq;
       clearTimeout(timer);timer=undefined;attempted=false;
       if(owner&&location.pathname!=='/login')emit('devices:\n');
@@ -205,6 +207,7 @@
       return ++seq;
     }
     function invalidate(){
+      phone.clear(true);
       paused=true;live=false;cutoff=++seq;changes.clear();
       for(const r of rows)r.online=null;
       render();
@@ -448,7 +451,10 @@
     addEventListener('offline',invalidate);
     addEventListener('online',render);
     addEventListener('storage',e=>{if(e.key==='zeph_device_id'||e.key===null)sync()});
-    return {sync,snapshot,connect,event,start,current};
+    function connected(ws){
+      return socket===ws&&live&&!paused&&!!socketId&&socketId===current()&&navigator.onLine;
+    }
+    return {sync,snapshot,connect,event,start,current,connected};
   })();
   // The app already loads its device list. Observe only that response, without
   // sending IDs, authentication or keys to the host.
@@ -1213,6 +1219,91 @@
     } catch {reset();reply('file-error');}
     finally {window.chrome.webview.releaseBuffer(buffer);}
   });
+  // Zeph decrypts the notification. Only the short, rendered banner is eligible.
+  // The React key is notificationKey + "_" + render time. Never infer identity
+  // from a translated label, an app name, or the next toast alone.
+  const phone=(()=>{
+    const banner='div.mx-5.mb-2.flex.items-center.gap-3.border';
+    const lifetime=4000, recent=new Map();
+    let pending,serial=0,expiry,cleanup;
+    function cancel(){clearTimeout(expiry);pending=undefined}
+    function clear(notify=false){
+      cancel();clearTimeout(cleanup);
+      if(notify&&recent.size)emit('phone:reset:'+options.phoneGeneration);
+      recent.clear();
+    }
+    function allowed(ws){
+      return options.phone==='1'&&options.phoneGeneration&&roster.connected(ws)&&
+        inbox()&&window.Notification?.permission==='denied';
+    }
+    function text(value,limit){
+      return typeof value==='string'&&value.length<=limit&&
+        !/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069\ud800-\udfff]/u.test(value)?value.trim():'';
+    }
+    function event(ws,data){
+      if(data?.subtype!=='mirror'||!roster.connected(ws))return;
+      const key=data.notification?.notificationKey;
+      if(typeof key!=='string'||!key.length||key.length>512)return;
+      const now=Date.now();
+      for(const [id,item] of recent)if(now-item.time>30000)recent.delete(id);
+      const previous=recent.get(key);
+      if(data.action==='removed'){
+        if(pending?.key===key)cancel();
+        if(previous?.sent)emit('phone:close:'+options.phoneGeneration+':'+previous.id);
+        // A completed post can be reused after removal. Keep canceled keys
+        // quarantined because late decryption could look like a new post.
+        if(previous?.sent)recent.delete(key);
+        return;
+      }
+      if(data.action!=='posted'||!allowed(ws))return;
+      const overlap=!!pending;
+      cancel();
+      if(previous||recent.size>=128)return;
+      const item={id:++serial,time:now,sent:false};
+      recent.set(key,item);
+      clearTimeout(cleanup);
+      cleanup=setTimeout(()=>clear(),30000);
+      if(overlap)return;
+      pending={ws,key,item,old:new Set(document.querySelectorAll(banner+','+selector))};
+      expiry=setTimeout(cancel,lifetime);
+    }
+    function sync(){
+      if(!recent.size)return;
+      if(!inbox()||window.Notification?.permission!=='denied'){clear(true);return}
+      if(!pending)return;
+      const {ws,key,item,old}=pending;
+      const now=Date.now();
+      if(!allowed(ws)||now<item.time||now-item.time>lifetime){cancel();return}
+      const rows=Array.from(document.querySelectorAll(banner)).filter(row=>!old.has(row)&&
+        row.matches(':has(> button[type="button"] + button[aria-label])'));
+      if(rows.length>1){cancel();return}
+      const row=rows[0];
+      if(!row)return;
+      const id=cardKey(row);
+      if(typeof id!=='string'||!id.startsWith(key+'_'))return;
+      const stamp=id.slice(key.length+1);
+      if(!/^\d{13}$/.test(stamp)||Number(stamp)<item.time||Number(stamp)>now)return;
+      const lines=row.querySelectorAll(':scope > button:first-child > div > p.truncate');
+      if(lines.length!==2)return;
+      const app=text(lines[0].textContent,96);
+      if(!app)return;
+      const toasts=Array.from(document.querySelectorAll(selector)).filter(t=>!old.has(t)&&
+        !t.querySelector('button[data-button]')&&t.querySelector('[data-title]')?.textContent.trim()===app);
+      if(toasts.length>1){cancel();return}
+      if(!toasts.length)return;
+      let line='';
+      if(options.phonePreview==='1'){
+        const value=lines[1].textContent;
+        if(value!==(toasts[0].querySelector('[data-description]')?.textContent||''))return;
+        line=text(value,240);
+      }
+      cancel();item.sent=true;
+      emit('phone:post:'+options.phoneGeneration+':'+item.id+':'+item.time+':'+app+'\t'+line+'\n');
+    }
+    addEventListener('pagehide',()=>clear(true));
+    addEventListener('popstate',()=>clear(true));
+    return {event,sync,clear};
+  })();
   // Encrypted toasts omit the attachment count. Observe the same incoming
   // event as the Zeph inbox. This creates no new socket.
   const received = new Set();
@@ -1225,9 +1316,10 @@
         if(zephSocket)roster.connect(this);
         this.addEventListener('message', event => {
           if ((event.origin !== 'wss://ws.zeph.to' && !(zephSocket&&event.origin==='')) || typeof event.data !== 'string'
-              || !/push\.new|device\.(?:online|offline)|pong/.test(event.data)) return;
+              || !/push\.new|device\.(?:online|offline)|pong|ephemeral/.test(event.data)) return;
           try {
             const {type, data} = JSON.parse(event.data);
+            if(type==='ephemeral'){phone.event(this,data);return}
             if(type!=='push.new'){roster.event(this,type,data);return}
             if (data?.type !== 'file' || !data.pushId ||
                 !data.senderDeviceId || data.senderDeviceId === localStorage.getItem('zeph_device_id')) return;
@@ -1251,6 +1343,7 @@
   const selector = '[data-sonner-toaster] [data-sonner-toast]';
   const observer = new MutationObserver(() => {
     status();activity();queueImages();
+    phone.sync();
     for (const item of document.querySelectorAll(selector)) {
       if (seen.has(item)) continue;
       const title = item.querySelector('[data-title]')?.textContent;

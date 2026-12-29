@@ -5,7 +5,7 @@ with sync_playwright() as pw:
  page=b.new_page(viewport={"width":940,"height":705})
  errors=[]
  page.on("pageerror", lambda error: errors.append(str(error)))
- page.add_init_script("""let s={dark:'0',version:'2026.12.27.1820',online:'1',status:'Connected',device:'Home PC',devices:['Android Phone','Office PC'],screens:2,folder:'C:\\\\Users\\\\Example\\\\Downloads',start:'1',close:'1',front:'1',open:'0',menu:'1',theme:'0',alerts:'1',preview:'0',seconds:'5',badge:'1',disconnect:'1',rename:'1',feedImages:'1',auto:'0',highlight:'1',complete:'1',recipient:''};
+ page.add_init_script("""let s={dark:'0',version:'2026.12.27.1820',online:'1',status:'Connected',device:'Home PC',devices:['Android Phone','Office PC'],screens:2,folder:'C:\\\\Users\\\\Example\\\\Downloads',start:'1',close:'1',front:'1',open:'0',menu:'1',theme:'0',alerts:'1',preview:'0',phone:'0',phonePreview:'0',seconds:'5',badge:'1',disconnect:'1',rename:'1',feedImages:'1',auto:'0',highlight:'1',complete:'1',recipient:''};
  window.fixture=s; window.chrome.webview={addEventListener(k,fn){this.fn=fn},postMessage(m){let [mode,k,v]=m.split(':');if(mode==='set'){s[k]=v;if(k==='theme')s.dark=v==='2'?'1':'0';s.saved=true}this.fn({data:{...s}})}}""")
  page.goto(Path('settings.html').resolve().as_uri())
  for w,h in [(940,705),(640,510),(520,460)]:
@@ -102,6 +102,29 @@ with sync_playwright() as pw:
      assert check.is_enabled() and check.inner_text()=='Check for updates'
     page.evaluate("window.chrome.webview.postMessage=window.originalPost;displayUpdate({})")
    if i==1:
+    phone=page.locator('#phone')
+    phone_preview=page.locator('#phonePreview')
+    assert not phone.is_checked() and not phone_preview.is_checked()
+    assert 'web notifications' in page.locator('#hint-phone').inner_text().lower()
+    assert '10 seconds' in page.locator('#hint-phone').inner_text().lower()
+    assert 'background' in page.locator('#hint-phone').inner_text().lower()
+    assert 'inbox' in page.locator('#hint-phone').inner_text().lower()
+    assert 'bottom right' in page.locator('#hint-phone').inner_text().lower()
+    assert 'private' in page.locator('#hint-phonePreview').inner_text().lower()
+    assert phone_preview.is_disabled()
+    phone.check()
+    phone_preview.check()
+    assert phone_preview.is_checked() and page.evaluate("fixture.phonePreview")=='1'
+    phone.uncheck()
+    assert phone_preview.is_disabled() and phone_preview.is_checked()
+    phone.check()
+    assert not phone_preview.is_disabled() and phone_preview.is_checked()
+    phone_preview.uncheck()
+    phone.uncheck()
+    page.locator('#alerts').uncheck()
+    assert phone.is_disabled() and phone_preview.is_disabled() and not phone.is_checked()
+    page.locator('#alerts').check()
+    assert not phone.is_disabled() and phone.is_checked()==False
     page.locator('#alerts').uncheck()
     assert page.locator('#seconds').is_disabled() and page.locator('#badge').is_enabled()
     page.locator('#alerts').check()

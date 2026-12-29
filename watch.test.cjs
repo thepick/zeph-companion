@@ -72,6 +72,22 @@ test("attachment count from incoming Zeph events, dedup and toast fallback",()=>
  assert.deepEqual(a.events,['ready','files:3','file','files:2','files:1','files:1']);
 });
 
+test('phone alerts stay silent before opt-in and never become file or push events',()=>{
+ const a=app();a.login();
+ a.ctx.window.Notification={permission:'denied'};
+ const Socket=a.ctx.window.WebSocket;
+ const ws=new Socket();
+ const data=JSON.stringify({type:'ephemeral',data:{subtype:'mirror',action:'posted',
+  notification:{notificationKey:'private-test-id',appName:'Sample',title:'PRIVATE'}}});
+ ws.message({origin:'wss://ws.zeph.to',data});
+ a.run();
+ assert.deepEqual(a.events,['ready']);
+ a.listeners.message({data:{zephPrefs:'1',phone:'1',phoneGeneration:'1'}});
+ ws.message({origin:'wss://example.com',data});
+ ws.message({origin:'wss://ws.zeph.to',data});
+ a.run();
+ assert.deepEqual(a.events,['ready']); // No active socket or matching new banner.
+});
 test('auto-download and filename previews require opt-in and a uniquely matched incoming row',()=>{
  const a=app();a.login();
  const jobs=[],clicks=[];

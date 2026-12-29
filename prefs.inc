@@ -11,9 +11,11 @@ extern "C" int notice_monitors();
 extern "C" BOOL display_notice(HWND,LPCWSTR,LPCWSTR,int,int,int,int,int,BOOL);
 API void style_frame(HWND);
 API void refresh_notice(BOOL alerts,BOOL preview);
+namespace mirror { void reset(); unsigned generation(); bool enabled(); }
 namespace prefs {
 using Values=std::map<wstring,wstring>;
 const Values defaults={
+ {L"phone",L"0"},{L"phonePreview",L"0"},
  {L"updates",L"1"},{L"weekly",L"0"},{L"theme",L"0"},{L"close",L"1"},{L"front",L"1"},{L"alerts",L"1"},{L"sound",L"0"},
  {L"fullscreen",L"0"},{L"preview",L"0"},{L"badge",L"1"},{L"disconnect",L"1"},
  {L"seconds",L"5"},{L"monitor",L"0"},{L"corner",L"0"},{L"folder",L""},
@@ -119,16 +121,31 @@ void sync(){
  refresh_notice(on(L"alerts"),on(L"preview"));
  if(!web)return;
  Values data{{L"zephPrefs",L"1"},{L"dark",dark()?L"1":L"0"}};
+ data[L"phoneGeneration"]=std::to_wstring(mirror::generation());
+ data[L"phone"]=mirror::enabled()?L"1":L"0";
+ data[L"phonePreview"]=mirror::enabled()?opt[L"phonePreview"]:L"0";
  for(auto k:{L"highlight",L"feedImages",L"auto",L"recipient",L"remember",L"last",L"preview",L"complete"})data[k]=opt[k];
  web->PostWebMessageAsJson(json(data).c_str());
 }
 void changed(bool saved=true){sync();snapshot(saved);event(16);}
+// A write failure must not restore previews that were just turned off.
+void phoneOffForSession(){
+ opt[L"phone"]=opt[L"phonePreview"]=L"0";
+ mirror::reset();sync();snapshot();
+ msg(L"Could not save settings. Phone alerts are off for this session. Your previous choice may return after restart.");
+}
 void set(const wstring& key,const wstring& val){
  if(!valid(key,val)){snapshot();failedSave(key);return;}
  auto old=opt;
  opt[key]=val;
  if(key==L"remember"&&val==L"0")opt[L"last"]=L"";
- if(!persist()){opt=old;snapshot();failedSave(key);return;}
+ const bool privacy=key==L"phone"||key==L"phonePreview"||key==L"alerts";
+ if(!persist()){
+  opt=old;
+  if(privacy&&val==L"0"&&on(L"phone")){phoneOffForSession();return;}
+  snapshot();failedSave(key);return;
+ }
+ if(privacy)mirror::reset();
  if(key==L"updates")pref_command(12,on(L"updates"));
  if(key==L"weekly")pref_command(14,0);
  changed();
@@ -211,7 +228,12 @@ void action(const wstring& s){
  else if(s==L"action:reset"){
   if(MessageBoxW(wnd,L"Restore the default settings for this PC? Your sign-in, files and browser extensions will stay in place.",L"Reset Zeph Companion settings",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES){
    auto old=opt;opt=defaults;
-   if(!persist()){opt=old;snapshot();msg(L"Could not save defaults. No settings changed.");return;}
+   if(!persist()){
+    opt=old;
+    if(on(L"phone")){phoneOffForSession();return;}
+    snapshot();msg(L"Could not save defaults. No settings changed.");return;
+   }
+   mirror::reset();
    if(old[L"updates"]!=opt[L"updates"])pref_command(12,on(L"updates"));
    else if(old[L"weekly"]!=opt[L"weekly"])pref_command(14,0);
    bool windowsOk=pref_command(6,0)!=0;

@@ -80,6 +80,16 @@ Automatic downloads and filename previews start off. Automatic downloads work wh
 
 **Ask each time** adds a reminder to check the destination on Explorer drafts. Zeph may still have **All Devices** selected. A preferred device is selected only if its name matches exactly one available choice. **Remember last destination** uses your last manual device selection while enabled. Always check the destination and press **Send** yourself.
 
+## Android phone notifications (experimental)
+
+Enable mirroring and choose which apps to forward in Zeph on Android. In Companion, open **Settings → Notifications** and turn on **Phone notifications**. Leave the signed-in inbox running in the background or tray. Companion requires a saved block on the Zeph website’s own notification permission in its desktop profile to avoid duplicate or unredacted popups. It never changes this permission. If Zeph has permission, it may show its own alerts.
+
+The phone popup shows the app name at the bottom right of your selected screen. **Show message previews** adds the short line Zeph displays. It can contain private messages, names or codes. Both switches start off. Filename previews are independent. These settings apply only to Companion popups. Zeph can still show content inside its own window.
+
+Click the popup to dismiss it on this PC. It closes within 10 seconds, even with **Until dismissed** selected. A matching removal from the phone can close it sooner. File alerts take priority. Rapid, repeated or ambiguous alerts may be skipped. Nothing queues for later. If Zeph is in front, use its in-app alerts.
+
+Companion checks the live event against Zeph’s latest rendered banner and short alert. It handles the app name and optional preview in memory. It does not send them to browser extensions, add them to Windows notification history or change file counts. A change to Zeph’s website can interrupt detection. Turn off **Phone notifications** to stop the trial.
+
 ## Daily use
 
 - Minimizing keeps Zeph in the tray. Closing does too unless you turn off **Close to system tray**. Choose **Exit Zeph** to stop it.
