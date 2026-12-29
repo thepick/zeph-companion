@@ -26,7 +26,7 @@ void measure(Notice* n,HDC dc){
  n->body=n->original;
  n->layout(dc,available,n->filename,n->width,n->height);
  if(auto close=GetDlgItem(n->window,IDCANCEL))
-  MoveWindow(close,n->close.left,n->close.top,n->px(closeSize),n->px(closeSize),TRUE);
+  MoveWindow(close,n->close.left,n->close.top,n->close.right-n->close.left,n->close.bottom-n->close.top,TRUE);
 }
 
 // Pack from the chosen edge toward the center. Compare actual screen rectangles,

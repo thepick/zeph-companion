@@ -5,7 +5,8 @@
 #include "notice-time.h"
 API void phone_notice_closed(ULONGLONG id);
 namespace notice_detail {
-constexpr int closeSize=30,logo=PopupStyle::logoSize,inset=10;
+#include "notice-dismiss.inc"
+constexpr int logo=PopupStyle::logoSize,inset=10;
 struct Notice : PopupStyle {
  HWND owner{},window{};
  int monitor{},corner{},width{},height{};
@@ -43,7 +44,7 @@ struct Notice : PopupStyle {
   GetTextExtentPoint32W(dc,title.c_str(),(int)title.size(),&t);
   SelectObject(dc,detailFont);
   GetTextExtentPoint32W(dc,body.c_str(),(int)body.size(),&b);
-  const int left=px(inset+logo+10),reserve=px(closeSize+10),top=px(inset);
+  const int left=px(inset+logo+10),reserve=px(dismiss_strip::width)+px(dismiss_strip::gutter),top=px(inset);
   width=min(available,min(px(350),max(px(230),left+max(t.cx,b.cx)+reserve+px(3))));
   const int right=width-reserve;
   heading={left,top,right,top+t.cy};
@@ -56,8 +57,7 @@ struct Notice : PopupStyle {
   DrawTextW(dc,body.c_str(),-1,&measure,bodyFlags|DT_CALCRECT);
   detail={left,y,right,y+min(2*b.cy,max(b.cy,measure.bottom))};
   height=detail.bottom+top;
-  int edge=width-px(5),side=px(closeSize),cy=(height-side)/2;
-  close={edge-side,cy,edge,cy+side};
+  close=dismiss_strip::bounds(*this,width,height);
   SelectObject(dc,prev);
  }
 };
@@ -94,14 +94,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
   case WM_NOTIFY:{
    auto d=(NMCUSTOMDRAW*)l;
    if(d->hdr.code!=NM_CUSTOMDRAW||w!=IDCANCEL||d->dwDrawStage!=CDDS_PREPAINT)break;
-   auto dc=d->hdc;auto box=d->rc;
-   auto bg=CreateSolidBrush(d->uItemState&CDIS_SELECTED?n->edge:n->surface);
-   FillRect(dc,&box,bg);DeleteObject(bg);
-   auto old=SelectObject(dc,n->titleFont);
-   SetTextColor(dc,n->secondary);SetBkMode(dc,TRANSPARENT);
-   DrawTextW(dc,L"×",1,&box,DT_SINGLELINE|DT_CENTER|DT_VCENTER);
-   SelectObject(dc,old);
-   if(d->uItemState&CDIS_FOCUS){InflateRect(&box,-3,-3);DrawFocusRect(dc,&box);}
+   dismiss_strip::paint(*n,*d);
    return CDRF_SKIPDEFAULT;
   }
   case WM_DISPLAYCHANGE:case WM_SETTINGCHANGE:case WM_DPICHANGED:

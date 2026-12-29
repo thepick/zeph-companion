@@ -102,7 +102,7 @@ Open **Settings → Notifications → Placement and timing**. Set **Phone notifi
 
 Choose **3, 5, 10, 15 or 30 seconds**, **1 minute**, **Custom…** or **Until dismissed**. For a custom time, enter a whole number from 1 to 300 seconds and select **Save**. **Cancel** or **Esc** discards the edit. Changes apply to the next popup. Both durations default to 5 seconds. On upgrade, other alerts keep their old duration. Phone alerts start with the time they previously used, including 10 seconds if the old setting was longer or indefinite.
 
-New alerts stack at the selected corner. Phone alerts always use the bottom right. Use **×** to close one alert. The remaining alerts move together to fill the gap.
+New alerts stack at the selected corner. Phone alerts always use the bottom right. Click anywhere on the shaded strip with the **×** at the right edge to dismiss one alert. Clicking the message itself opens the inbox for desktop alerts or dismisses a phone alert. The remaining alerts move together to fill the gap.
 
 When the screen fills up, click **+N more** to bring a waiting alert into view. You can also choose **Show waiting notification** from the tray menu. Each timer runs only while its alert is visible.
 
