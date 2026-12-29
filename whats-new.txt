@@ -1,3 +1,3 @@
-Turn on notification history in Settings to search recent phone, file and connection alerts on this PC.
-Choose how long to keep alerts. Saving message previews and filenames requires separate permission.
-Click anywhere on the shaded strip along the right edge of a popup to dismiss it.
+First-time setup shows the desktop privacy policy and lets you turn off automatic updates before launch.
+Existing settings, browser connections and Explorer menus stay in place.
+Windows builds now run on GitHub with checks for the installer and its embedded components.

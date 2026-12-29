@@ -64,11 +64,15 @@ pub fn install(reinstall: bool) -> Res<bool> {
     let ok = match control("check") {
         0 => true,
         9 => return Ok(false), // Windows 10
-        10 => {
-            if skipped.exists() && !reinstall {
+        mode @ (10 | 11) => {
+            if !reinstall && (skipped.exists() || previous()) {
                 return Ok(previous());
             }
-            let question = "Add Send to Zeph to the main Windows 11 right-click menu?\n\nThis optional, unsigned test package needs administrator approval and may affect other users. Use it only on your own test PC. Choose No to keep Send to Zeph under Show more options.";
+            let question = if mode == 10 {
+                "Add Send to Zeph to the main Windows 11 right-click menu?\n\nThis optional, unsigned test package needs administrator approval and may affect other users. Use it only on your own test PC. Choose No to keep your current menu."
+            } else {
+                "Add Send to Zeph to the main Windows 11 right-click menu? Choose No to keep your current menu."
+            };
             if dialog(question, 0x124) != 6 {
                 let _ = fs::OpenOptions::new()
                     .write(true)
@@ -76,13 +80,16 @@ pub fn install(reinstall: bool) -> Res<bool> {
                     .open(skipped);
                 return Ok(previous());
             }
-            match control("elevate") {
-                0 => true,
-                12 => deploy(""),
-                _ => false,
+            if mode == 11 {
+                deploy("")
+            } else {
+                match control("elevate") {
+                    0 => true,
+                    12 => deploy(""),
+                    _ => false,
+                }
             }
         }
-        11 => deploy(""), // signed build
         _ => false,
     };
     if ok {

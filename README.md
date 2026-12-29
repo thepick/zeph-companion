@@ -25,19 +25,25 @@ Companion keeps up to 200 entries for 24 hours by default. You can change both l
 2. Run setup. **Desktop app only** is enough unless you want the browser add-on. On Windows 11, choose **No** for the optional experimental menu package to keep **Send to Zeph** under **Show more options**.
 3. Sign in to the [official Zeph website](https://app.zeph.to/) inside the desktop window. The app uses Microsoft WebView2. The add-on requires no separate sign-in.
 
-Desktop updates are automatic by default. For Chrome and Brave, see [one-time browser setup](CHROME-LOCAL.md) and [extension privacy](PRIVACY.md). The Windows installer leaves your browser extensions alone. See the [user guide](GUIDE.md) or [build from source](BUILD.md).
+Setup displays the [desktop privacy policy](DESKTOP-PRIVACY.txt) offline. Clear **Check GitHub and install updates automatically** to use manual updates only. Existing installations keep their update preference. For Chrome and Brave, see [one-time browser setup](CHROME-LOCAL.md) and [extension privacy](PRIVACY.md). The Windows installer leaves your browser extensions alone. See the [user guide](GUIDE.md) or [build from source](BUILD.md).
 
 ## Why Windows 11 asks for administrator approval
 
 Only the optional **Send to Zeph** command on the main right-click menu needs administrator approval. Windows treats this [unsigned package containing executable code](https://learn.microsoft.com/en-us/windows/msix/package/unsigned-package#install-an-unsigned-package) as a system-wide installation that can affect other users. Choose **No** to use **Show more options → Send to Zeph** without installing the package. The desktop app runs under your Windows account.
 
-If you already use the main menu, update the desktop app, then go to **Settings → Advanced → Troubleshooting → Repair Send to Zeph** and select **Repair** once per PC. Approve the upgrade only where permitted. From menu version **1.0.3.0** onward, the icon comes from the desktop app. Future icon changes arrive with normal desktop updates.
+Existing menus keep working after a desktop update. If your menu predates version 1.0.3.0 and needs the updated icon, go to **Settings → Advanced → Troubleshooting → Repair Send to Zeph** and select **Repair** once per PC. Approve the upgrade only where permitted. From menu version **1.0.3.0** onward, the icon comes from the desktop app. Future icon changes arrive with normal desktop updates.
 
 ## Connections and privacy
 
 The Explorer command makes no network connections of its own, collects no telemetry or personal information, and keeps no file history. When you choose **Send to Zeph**, it passes the selected files to the local desktop app to prepare a draft.
 
 Companion and the optional browser add-on have no built-in analytics or telemetry. They send no usage reports or personal information to me. The desktop app connects to [Zeph](https://app.zeph.to/) for sign-in, notifications, and transfers. Update checks contact GitHub. The [user guide](GUIDE.md#support-and-privacy) explains what the app stores locally and how the browser add-on works.
+
+## Code signing policy
+
+[How Windows builds and updates are verified](CODE-SIGNING.md) · [Build history](https://github.com/thepick/zeph-companion/actions/workflows/windows.yml) · [Components and licenses](COMPONENTS.md)
+
+The Windows installer is unsigned. The project is preparing for a possible SignPath Foundation application. Download stable versions from [Releases](https://github.com/thepick/zeph-companion/releases/latest). Workflow artifacts are development builds.
 
 ## Questions or problems?
 

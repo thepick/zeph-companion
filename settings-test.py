@@ -59,6 +59,17 @@ try:
  f.write_text('keep me')
  signal(h,75)
  f2=downloads/'zeph-fixture (1).txt'
+ # WebView2 can require permission for a second synthetic download.
+ # Only answer a prompt owned by this disposable QA process.
+ def second_download():
+  if f2.exists():return True
+  prompt=w.FindWindow('ZephCompanion.DownloadPermission',None)
+  if prompt and win32process.GetWindowThreadProcessId(prompt)[1]==p.pid:
+   button=w.GetDlgItem(prompt,102)
+   if not w.IsWindowEnabled(button):return False
+   w.SendMessage(button,0xF5,0,0)
+   return True
+ wait(second_download,20)
  wait(lambda:f2.exists() and f2.read_bytes()==b'test data',60)
  assert f.read_text()=='keep me'
  signal(h,76)

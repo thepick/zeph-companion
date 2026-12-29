@@ -26,7 +26,10 @@ def wait(f,sec=12):
 def window(pid):
  targets=[]
  def check(h,_):
-  if win32process.GetWindowThreadProcessId(h)[1]==pid and w.GetClassName(h)=='#32770':targets.append(h)
+  try:
+   if win32process.GetWindowThreadProcessId(h)[1]==pid and w.GetClassName(h)=='#32770':targets.append(h)
+  except w.error as exc:
+   if exc.winerror!=1400:raise  # A transient window may close during enumeration.
  w.EnumWindows(check,None)
  return targets[0] if targets else None
 def capture(h,name):

@@ -4,7 +4,7 @@ extern "C" {
     fn feedback_window(class: W, version: W, kind: i32);
     fn feedback_stage(stage: i32);
     fn prefers_zen() -> i32;
-    fn setup_dialog(start: *mut i32, choice: *mut i32) -> i32;
+    fn setup_dialog(start: *mut i32, choice: *mut i32, updates: *mut i32, policy: W) -> i32;
     fn installed_window(w: usize, expected: W) -> i32;
     fn clear_tray(root: W, expected: W) -> i32;
     fn reg_read(key: W, name: W, buf: *mut u16, n: u32) -> i32;
@@ -190,17 +190,21 @@ fn shortcut_ok(write: bool) -> bool {
 pub struct Setup {
     start: bool,
     addon: bool,
+    updates: bool,
 }
 pub fn ask() -> Res<Option<Setup>> {
-    if own() && exe().is_file() {
-        return Ok(Some(Setup { start: starts(), addon: false }));
+    if own() {
+        return Ok(Some(Setup { start: starts(), addon: false, updates: true }));
     }
     let mut start = 1;
     let mut choice = 201;
-    match unsafe { setup_dialog(&mut start, &mut choice) } {
+    let mut updates = 1;
+    let policy = wide(&include_str!("DESKTOP-PRIVACY.txt").replace("\r\n", "\n").replace('\n', "\r\n"));
+    match unsafe { setup_dialog(&mut start, &mut choice, &mut updates, policy.as_ptr()) } {
         1 => Ok(Some(Setup {
             start: start != 0,
             addon: choice == 202,
+            updates: updates != 0,
         })),
         0 => Ok(None),
         _ => Err("Windows could not show setup.".into()),
@@ -370,8 +374,8 @@ fn upgrade() -> Res<bool> {
     }
     Ok(hidden)
 }
-fn install_and_launch(start: bool, automatic:bool) -> Res<i32> {
-    let hidden = if automatic {upgrade()?} else {apply(start,false)?};
+fn install_and_launch(setup: &Setup, automatic:bool) -> Res<i32> {
+    let hidden = if automatic {upgrade()?} else {apply(setup.start,setup.updates)?};
     unsafe { feedback_stage(3) };
     // Restoring a hidden window is independent of the Windows sign-in preference.
     let flag = if hidden { "--tray" } else { "--open" };
@@ -400,7 +404,7 @@ fn install_and_launch(start: bool, automatic:bool) -> Res<i32> {
     Err("Zeph Companion was installed, but setup couldn’t confirm startup. Open it from Start if it isn’t running.".into())
 }
 pub fn with_feedback(setup: Setup, automatic:bool) -> Res<()> {
-    let kind = if !own() || !exe().is_file() {
+    let kind = if !own() {
         0
     } else if fs::read(exe()).is_ok_and(|old| {
         env::current_exe()
@@ -425,7 +429,7 @@ pub fn with_feedback(setup: Setup, automatic:bool) -> Res<()> {
             )
         })
         .map_err(err)?;
-    let result = install_and_launch(setup.start,automatic).and_then(|state| {
+    let result = install_and_launch(&setup,automatic).and_then(|state| {
         if automatic {return Ok(state);}
         // Restore the running app before asking about the optional Windows package.
         unsafe { feedback_stage(6) };
@@ -460,8 +464,8 @@ pub fn with_feedback(setup: Setup, automatic:bool) -> Res<()> {
     }
 }
 #[cfg(qa)]
-pub fn install(start: bool) -> Res<bool> {apply(start,false)}
-fn apply(start: bool,automatic:bool) -> Res<bool> {
+pub fn install(start: bool) -> Res<bool> {apply(start,true)}
+fn apply(start: bool, updates: bool) -> Res<bool> {
     guard()?;
     let repair = own();
     let dir = location();
@@ -486,10 +490,24 @@ fn apply(start: bool,automatic:bool) -> Res<bool> {
     if repair && instance() != 0 {
         unsafe { feedback_stage(1) };
     }
-    let paused = if repair { Some(pause(automatic)?) } else { None };
+    let paused = if repair { Some(pause(false)?) } else { None };
     unsafe { feedback_stage(2) };
-    save(&dir.join("installed"), b"Zeph Companion Desktop v2")?;
+    // Commit the opt-out with the ownership marker. An interrupted first run
+    // can then finish it on repair, before the executable is ever exposed.
+    let marker = dir.join("installed");
+    if !repair {
+        save(&marker, if updates { INSTALLED } else { PENDING_OPT_OUT })?;
+    }
     let result = (|| {
+        if fs::read(&marker).map_err(err)? == PENDING_OPT_OUT {
+            let data: Vec<u8> = "updates=0\n".encode_utf16().flat_map(u16::to_le_bytes).collect();
+            let prefs = dir.join("preferences.bin");
+            if prefs.try_exists().map_err(err)? && fs::read(&prefs).map_err(err)? != data {
+                return Err("Setup found other preferences during recovery. Your settings were left unchanged.".into());
+            }
+            save(&prefs, &data)?;
+            save(&marker, INSTALLED)?;
+        }
         if repair {
             // A browser badge process can still have the previous EXE open.
             for _ in 0..35 {

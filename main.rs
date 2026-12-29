@@ -108,8 +108,10 @@ fn location() -> PathBuf {
 fn exe() -> PathBuf {
     location().join("Zeph.exe")
 }
+const INSTALLED: &[u8] = b"Zeph Companion Desktop v2";
+const PENDING_OPT_OUT: &[u8] = b"Zeph Companion Desktop v2\npending updates=0";
 fn own() -> bool {
-    fs::read(location().join("installed")).ok().as_deref() == Some(b"Zeph Companion Desktop v2")
+    fs::read(location().join("installed")).is_ok_and(|m| m == INSTALLED || m == PENDING_OPT_OUT)
 }
 fn local() -> bool {
     env::current_exe().ok().as_ref() == Some(&exe())

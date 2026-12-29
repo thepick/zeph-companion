@@ -10,6 +10,12 @@ The desktop app opens the [official Zeph website](https://app.zeph.to/) in Micro
 
 ## Install
 
+First-time setup displays the [desktop privacy policy](DESKTOP-PRIVACY.txt) from the installer itself. Use **Alt+P** to focus it, then scroll with the arrow keys or Page Down. Setup adds a Start menu shortcut, an Installed apps entry and an Explorer command for your Windows account. The optional add-on registers a local browser helper. Choose **Cancel** to leave setup without installing.
+
+**Check GitHub and install updates automatically** starts checked. Clear it before **Install and open** to prevent scheduled desktop checks. Manual checks still work. To change this later, open **Settings > Advanced > Updates**. Updates and repairs keep your saved choice. Browser updates have their own controls.
+
+Read the [Code signing policy](CODE-SIGNING.md) for the difference between a verified update and a Windows publisher signature.
+
 1. Run **Zeph-Companion-Setup-YYYY-MM-DD_HH-MM.exe** on x64 Windows 10 or 11. Leave **Desktop app only** selected, or choose **Desktop app + Firefox / Zen add-on**. Keep **Start with Windows** checked to start in the tray at Windows sign-in. Select **Install and open**.
 2. If you chose an add-on, approve it in the selected browser and pin the toolbar icon. Sign in to Zeph only in the desktop window. Keep the language set to English for incoming alerts. The title changes to **Inbox open** when the app recognizes the inbox.
 3. Select **Zeph > Test notification**. Click anywhere on the shaded strip along the right edge of the sample to dismiss it. This test sends nothing and stays out of notification history. Close the window. Click the Zeph icon near the clock to bring it back. Look under the hidden-icons arrow if necessary.
@@ -47,7 +53,7 @@ With **Automatic updates** on, choose **Daily** (the default) or **Weekly** unde
 
 Only published stable releases trigger desktop updates. Firefox and Zen check for add-on updates separately.
 
-**Windows 11 menu icon.** Starting with menu package **1.0.3.0**, **Send to Zeph** uses the installed desktop app’s icon. If you already use the main-menu command, update the desktop app first. On each PC, open **Settings → Advanced → Troubleshooting → Repair Send to Zeph**, select **Repair**, and approve the menu upgrade where permitted. Future icon changes come with desktop updates. Windows may cache the previous icon briefly. Upgrading the menu package itself still requires administrator approval.
+**Windows 11 menu icon.** Starting with menu package **1.0.3.0**, **Send to Zeph** uses the installed desktop app’s icon. An ordinary desktop update leaves your registered menu in place. To refresh an older icon or repair a broken menu, open **Settings → Advanced → Troubleshooting → Repair Send to Zeph**, select **Repair**, and approve the menu upgrade where permitted. Future icon changes come with desktop updates. Windows may cache the previous icon briefly. Upgrading the menu package itself still requires administrator approval.
 
 Update checks use a separate HTTPS connection to GitHub. GitHub receives ordinary web request details including your IP address. Companion sends no Zeph cookies, account details, filenames or message contents with these requests. No GitHub account is needed. The signature on the update metadata is independent of Windows publisher signing.
 

@@ -1,12 +1,7 @@
 param([switch]$QA,[switch]$ObjectsOnly,[string]$MenuSigner)
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
-$vc=(Get-ChildItem "$([Environment]::GetFolderPath('ProgramFilesX86'))\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*" -Directory|Sort-Object Name -Descending|Select-Object -First 1).FullName
-$sdk="$([Environment]::GetFolderPath('ProgramFilesX86'))\Windows Kits\10"
-$v=(Get-ChildItem "$sdk\Include" -Directory |Sort-Object Name -Descending|Select-Object -First 1).Name
-$tools="$vc\bin\Hostx64\x64"
-$env:INCLUDE="$vc\include;$sdk\Include\$v\ucrt;$sdk\Include\$v\um;$sdk\Include\$v\shared;$sdk\Include\$v\winrt"
-$env:LIB="$vc\lib\x64;$sdk\Lib\$v\ucrt\x64;$sdk\Lib\$v\um\x64"
+. "$PSScriptRoot\windows-tools.ps1"
 if((Get-FileHash WebView2Loader.dll).Hash -ne '4CD3FFD5F52122432B6537B360C2317F96650928C927BB3CAA59D5807DA573A9' -or (Get-AuthenticodeSignature WebView2Loader.dll).Status -ne 'Valid'){throw 'Wrong Microsoft WebView2 loader'}
 if((Get-FileHash WebView2.h).Hash -ne '387A0524C1A4498DB32756A6D3B1F4D43A90AC80CB921527F15D3DBF4A857459'){throw 'Wrong header'}
 if((Get-FileHash Zeph-Companion.xpi).Hash -ne '810A9F36BCA95C45E79E1B2975417B2786AFCCB2A679602244EECEFB633B085A'){throw 'Wrong Mozilla extension'}
@@ -32,7 +27,7 @@ if($QA){
 & rustc --edition=2021 -C opt-level=s -C panic=abort -C target-feature=+crt-static -C "linker=$tools\link.exe" -C link-arg=app.res -C link-arg=bridge.obj -C link-arg=shell.obj -C link-arg=selection.obj -C link-arg=updates.obj -C link-arg=/MANIFEST:NO -C link-arg=/DYNAMICBASE -C link-arg=/NXCOMPAT -l shell32 -l shlwapi -l ole32 -l oleaut32 -l comctl32 -l user32 -l gdi32 -l advapi32 -l uuid -l libcpmt @rs main.rs -o $out
 if($LASTEXITCODE){throw 'Rust build failed'}
 $info=(Get-Item -LiteralPath $out).VersionInfo
-if($info.FileVersion -ne $env:ZEPH_VERSION -or $info.ProductVersion -ne $env:ZEPH_VERSION){throw 'Version resource mismatch'}
+if($info.ProductName -cne 'Zeph Companion' -or $info.FileVersion -ne $env:ZEPH_VERSION -or $info.ProductVersion -ne $env:ZEPH_VERSION){throw 'Version resource mismatch'}
 if(!$QA){Set-Content -LiteralPath 'release-name.txt' -Value $out -Encoding ascii}
 Get-FileHash $out | Format-List Hash,Path
 

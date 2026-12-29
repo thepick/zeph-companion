@@ -1,6 +1,6 @@
 # Building Zeph Companion Desktop
 
-Use the Microsoft x64 Rust target, Visual Studio 2022 Build Tools with Desktop Development with C++, and the Windows 10 or 11 SDK. Build in a dedicated folder on a development PC. No Rust crates, package scripts or online downloads are needed.
+Use the Microsoft x64 Rust target, Visual Studio 2022 or later Build Tools with Desktop Development with C++, and the Windows 10 or 11 SDK. Build in a dedicated folder on a development PC. Include the SDK tools with MakeAppx. The native build requires no third-party Rust crates. Windows may contact certificate services to validate the bundled loader.
 
 Run `.\build.ps1` in PowerShell from the extracted directory. The result is **Zeph-Companion-Setup-YYYY-MM-DD_HH-MM.exe** (Bangkok time). The script generates version.h and writes the exact filename to release-name.txt. Only this release file is intended for end users. The public update verification key is included. The private signing key stays with the maintainer.
 
@@ -9,6 +9,14 @@ The Rust sources handle installation, settings, badge messaging, tray behavior, 
 The local WebView2 settings page is embedded from settings.html. The C++ bridge includes prefs.inc, panel.inc and downloads.inc. The Windows popup code lives in notices.inc. The placement, overflow and timing logic lives in notice-stack.inc.
 
 After **.\build.ps1 -QA**, run **python -X utf8 stack-test.py** with other QA sessions closed. It uses synthetic phone messages and a reduced work area inside the QA popup code. It checks corner placement, close and reflow, overflow navigation, independent timers, Android removals, simulated lock cycles and updater idle state. It leaves the Windows display settings unchanged.
+
+## Automated Windows builds
+
+[Windows build](https://github.com/thepick/zeph-companion/actions/workflows/windows.yml) runs on pushes to main or a manual run on main. The GitHub-hosted Windows job fetches the triggering public commit without credentials, checks the revision and runs **ci-build.ps1**. It has no repository write permissions, publishing step or signing keys. The pinned GitHub artifact action uses the job's temporary artifact service access.
+
+For a local rehearsal, use a fresh Git clone and PowerShell 7.4 or later with a current Node.js LTS, Python 3.10 or later and the native tools listed above. Run **./ci-build.ps1**. It tests inbox and add-on behavior, exercises Explorer selection without live transfers, compiles the installer and checks the embedded menu, license, privacy text and dependencies. The output folder **package** must not already exist. Keep interactive tests in a separate QA checkout.
+
+The workflow retains a short-lived artifact with the unsigned installer, **release-name.txt**, SHA-256 and a JSON record of the source revision, workflow run, toolchain and version. Repeated builds can have different timestamps and bytes. Never promote a local rebuild under another artifact's checksum. Inspect the workflow and build scripts on every change, including action revisions. Review the exact source and bundled runtime before changing a pinned action.
 
 ## Tests
 
@@ -42,11 +50,11 @@ With the QA build, run `python -X utf8 settings-test.py` to check startup prefer
 
 ## Windows 11 menu
 
-Build with the x64 Windows SDK including MakeAppx and SignTool. The installer embeds a self-contained MSIX with an IExplorerCommand DLL hosted by the Windows COM surrogate. It passes a single selection to the desktop app’s existing IDropTarget. Keep the menu version in `menu.xml` stable for desktop-only updates. Increment it whenever the menu payload or manifest changes.
+Build with the x64 Windows SDK including MakeAppx and SignTool. The installer embeds a self-contained MSIX with an IExplorerCommand DLL hosted by the Windows COM surrogate. It passes a single selection to the desktop app’s existing IDropTarget. The desktop executable, menu host and menu DLL use the same product name and Bangkok version. MakeAppx receives its numeric equivalent from the build, overriding the template. The timestamp changes the menu payload. Automatic desktop updates leave existing menu registrations untouched.
 
 The default identity uses Microsoft’s unsigned testing OID. Use that build only on a personal test PC. For distribution, run `.\build.ps1 -MenuSigner THUMBPRINT` with a trusted code signing certificate in CurrentUser\My. Setup embeds the verified signed package and skips the unsigned test flow. If using Windows publisher signing, sign the final EXE before creating the update manifest. Uninstall the unsigned test version before switching identities.
 
-With the desktop handler installed, run `.\menu-test.ps1` in Windows PowerShell. It uses the existing drop implementation in process with no live COM activation or transfer. Verify the normal and classic file menus each have one entry. Check that choosing No on a test installation preserves the classic route, reinstalling the same menu version skips elevation, and removing the desktop app removes that user’s matching package.
+Run `.\menu-test.ps1` in Windows PowerShell. It uses the existing drop implementation in process with no live COM activation or transfer. Verify the normal and classic file menus each have one entry. Check that choosing No on a test installation preserves the classic route, reinstalling the same menu version skips elevation, and removing the desktop app removes that user’s matching package.
 
 ## Dependency provenance
 
@@ -77,13 +85,23 @@ For a fork, use a distinct add-on ID, native host registration and update channe
 
 For interface regression checks, run **python -X utf8 layout-test.py**. With a QA build, run **python -X utf8 notification-test.py** and **python -X utf8 tray-menu-test.py** separately. Use a single trial at a time.
 
+## Preparing for Foundation signing
+
+Use the [code signing policy](CODE-SIGNING.md), [component inventory](COMPONENTS.md), [desktop privacy policy](DESKTOP-PRIVACY.txt) and a successful [hosted build](https://github.com/thepick/zeph-companion/actions/workflows/windows.yml) as evidence. Confirm the Foundation accepts the maintainer roles, reputation, linked runtimes, unmodified third-party payloads and embedded Explorer components. See the [current conditions](https://signpath.org/terms).
+
+If approved, enable MFA for everyone and connect only this repository. Use [GitHub origin verification](https://docs.signpath.io/trusted-build-systems/github). Limit automation to submission from reviewed release commits. Keep approval manual for every signing request. Enforce the product name **Zeph Companion** and the same product version on all first-party binaries in the build. Exclude the loader and browser packages from signing.
+
+The current workflow deliberately stops at an unsigned artifact. Before changing it, confirm the certificate subject and [MSIX requirements](https://docs.signpath.io/artifact-configuration/reference). Sign eligible inner files first, package with the assigned publisher, sign the MSIX, verify it and bind the final package bytes and hash into the desktop EXE. Sign and timestamp the EXE last. Verify all signatures and extracted payloads before generating update metadata. The local certificate-store option is separate from Foundation signing.
+
+A different publisher creates a different Windows package family. Test a consented transition in disposable profiles before enabling it for anyone. Check the classic fallback, earlier opt-outs, failure recovery, single menu entry and complete uninstall of the intended identity. Do not silently replace a registered menu or remove another publisher's package. Link the required attribution on the homepage and release page only when it applies.
+
 ## Publishing a desktop update
 
 A commit by itself never updates anyone's PC. Clients check the latest stable release of **thepick/zeph-companion**. They accept only a later Bangkok timestamp, a valid RSA-3072 / SHA-256 signature on the metadata, and an installer with the authenticated SHA-256. The maximum installer size is 32 MiB. Windows WinHTTP and CNG provide transport, hashing and verification.
 
-1. Write one to three short, plain-text changes in **whats-new.txt**, one per line (up to 160 UTF-8 bytes each). Start with a clean reviewed commit on main. Run the tests above and build the release using **build.ps1** without QA. Confirm that the timestamp is later than the previous release. Apply any Windows signing before the next step.
+1. Write one to three short, plain-text changes in **whats-new.txt**, one per line (up to 160 UTF-8 bytes each). Start with a clean reviewed commit on main. Run interactive QA and select a successful Windows build for that exact revision. Download its artifact into a clean release workspace. Confirm the workflow run, commit, filename, version and SHA-256 against the run log and build record. Keep the original EXE and release-name.txt together. Confirm that the timestamp is later than the previous release. Apply any Windows signing before the next step.
 2. On the maintainer's signing PC, run **sign-update.ps1**, then **test-update.ps1**. The tests exercise the production verifier against the actual package, changed bytes, malformed dates, older versions, size limits and a network failure. The offline checks also exercise installer staging, retry, launch locking and schedule write failures in a scratch directory. They never run the staged files.
-3. Tag that commit using a lowercase v followed by the exact file version, such as **v2026.12.27.2100**. Push the commit and tag. Create a draft GitHub release for the tag. Upload the exact dated installer, **zeph-update-v1.bin** and **zeph-notes-v1.bin** together. The optional summary is signed separately for this exact version and installer hash so older clients can keep using the original manifest. Include release notes and SHA-256 checksums. Verify every draft asset against the local release before publishing it as latest.
+3. Tag that commit using a lowercase v followed by the exact file version, such as **v2026.12.27.2100**. Push the commit and tag. Create a draft GitHub release for the tag. Upload the exact dated installer, **zeph-update-v1.bin** and **zeph-notes-v1.bin** together. The optional summary is signed separately for this exact version and installer hash so older clients can keep using the original manifest. Include a product description, a **Code signing policy** link, desktop and extension privacy links, the originating Actions run, release notes and SHA-256 checksums. Verify every draft asset against the local release before publishing it as latest.
 4. Run **test-update.ps1 -Live** after publication. It fetches the public signed metadata and installer through the actual updater, compares the bytes with the local build, and checks that a current client skips the installer. It never starts the downloaded program. Leave old versions intact. Publish fixes as newer releases.
 
 The signing script uses a per-user, nonexportable Windows CNG key named **ZephCompanion.Release.v1**. This signs update metadata and the short release summary. The installer itself does not have a trusted publisher signature. Keep the signing account secure. Losing the key requires a manual upgrade to a build with a new verification key. Never publish private key material or an installed profile.

@@ -14,11 +14,20 @@ HRESULT intercept(REFCLSID id,IUnknown*,DWORD context,REFIID iid,void** out){
  assert(id==targetId && context==CLSCTX_LOCAL_SERVER);
  return Make<Target>()->QueryInterface(iid,out);
 }
+// A clean build runner has no desktop registration. Model both states without touching HKCU.
+bool registered=false;
+LSTATUS testRegistration(HKEY hive,LPCWSTR key,LPCWSTR name,DWORD flags,LPDWORD,LPVOID,LPDWORD){
+ assert(hive==HKEY_CURRENT_USER && !name && flags==RRF_RT_REG_SZ);
+ assert(!wcscmp(key,LR"(Software\Classes\CLSID\{0abc4f43-32bb-4479-a97a-f8b5f4618022}\LocalServer32)"));
+ return registered?ERROR_SUCCESS:ERROR_FILE_NOT_FOUND;
+}
+#define RegGetValueW testRegistration
 #define CoCreateInstance intercept
 #define SHGetKnownFolderPath testFolder
 #include "menu.cpp"
 #undef SHGetKnownFolderPath
 #undef CoCreateInstance
+#undef RegGetValueW
 
 int wmain(int argc,wchar_t** argv){
  assert(argc==7 && SUCCEEDED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)));
@@ -53,6 +62,10 @@ int wmain(int argc,wchar_t** argv){
    ComPtr<IShellItemArray> items;
    assert(SUCCEEDED(SHCreateShellItemArrayFromIDLists(n,(PCIDLIST_ABSOLUTE*)p,&items)));
    EXPCMDSTATE state;
+   registered=false;
+   assert(SUCCEEDED(cmd->GetState(items.Get(),FALSE,&state)) && state==ECS_HIDDEN);
+   assert(cmd->Invoke(items.Get(),nullptr)==E_INVALIDARG);
+   registered=true;
    assert(SUCCEEDED(cmd->GetState(items.Get(),FALSE,&state)));
    assert(state==static_cast<EXPCMDSTATE>(n>5?ECS_DISABLED:ECS_ENABLED));
    result=0;batch.clear();

@@ -1,1 +1,11 @@
+#include <windows.h>
+#include "version.h"
 101 ICON "Zeph.ico"
+#ifdef MENU_DLL
+#define PRODUCT_TYPE VFT_DLL
+#define PRODUCT_DESCRIPTION "Zeph Companion Explorer extension"
+#else
+#define PRODUCT_TYPE VFT_APP
+#define PRODUCT_DESCRIPTION "Zeph Companion menu host"
+#endif
+#include "product-version.rc"

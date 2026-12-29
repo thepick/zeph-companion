@@ -2,6 +2,8 @@
 
 Zeph Companion is an independent project. The extension connects your browser to Zeph Companion Desktop on the same Windows PC.
 
+For sign-in, notifications, local history and Windows update requests, see the separate [desktop privacy policy](DESKTOP-PRIVACY.txt).
+
 ## What the extension handles
 
 - Clicking the toolbar button sends a request to open the desktop inbox. The request contains no page address or page content.

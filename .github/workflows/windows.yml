@@ -1,0 +1,42 @@
+name: Windows build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Fetch the exact public commit without credentials
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          git init --quiet
+          git fetch --no-tags --depth=1 "https://github.com/$env:GITHUB_REPOSITORY.git" $env:GITHUB_SHA
+          git checkout --quiet --detach FETCH_HEAD
+          if ((git rev-parse HEAD) -cne $env:GITHUB_SHA) { throw 'Wrong source revision' }
+
+      - name: Test, build and verify the unsigned package
+        shell: pwsh
+        run: ./ci-build.ps1
+
+      - name: Retain only the checked Windows package and build record
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Windows-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            package/Zeph-Companion-Setup-*.exe
+            package/build.json
+            package/release-name.txt
+            package/SHA256.txt
+          if-no-files-found: error
+          retention-days: 14

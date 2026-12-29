@@ -39,7 +39,13 @@ def check(total,height=285):
  if total>len(seen):
   assert btn and w.GetWindowText(btn)==f'+{total-len(seen)} more',(btn,bounds,total)
   x,y,r,b=w.GetWindowRect(btn)
-  assert w.WindowFromPoint(((x+r)//2,(y+b)//2))==btn
+  center=((x+r)//2,(y+b)//2)
+  # A topmost window may still be moving while the native layout settles.
+  for _ in range(20):
+   if w.WindowFromPoint(center)==btn:break
+   time.sleep(.05)
+  hit=w.WindowFromPoint(center)
+  assert hit==btn,(center,btn,hit,w.GetClassName(hit) if hit else None)
  else:assert not btn
  assert w.GetForegroundWindow() not in seen and not w.IsWindowVisible(h)
  return seen

@@ -1,0 +1,22 @@
+Companion opens Zeph for sign-in, file transfers and phone alerts. Microsoft WebView2 displays the site. Windows manages its diagnostic settings.
+
+Automatic updates contact GitHub and can install a newer version while the app is idle. Turn them off in setup or in Settings > Advanced > Updates to stop scheduled checks. Manual checks still contact GitHub. GitHub receives ordinary request details such as your IP address, without your Zeph session, messages or files.
+
+On this PC
+Your Windows profile holds settings and WebView2 sign-in data. Phone alerts show the app name by default. Message previews can reveal private text or codes. Local notification history starts off. If enabled, saved history uses Windows account protection and keeps up to 200 alerts for 24 hours by default. You can change the limits, keep entries only for this session or clear history in Settings > Notifications. Saving message previews and filenames requires separate choices.
+
+What you share
+Explorer and optional browser commands pass selections to the desktop app. Content placed in the Zeph website is subject to Zeph's policy. Review the draft and destination before sending. The browser helper exchanges commands and badge counts locally. Your browser manages extension updates separately.
+
+Companion has no built-in analytics or advertising. Uninstalling removes the desktop profile and local history. It leaves downloads, your Zeph account and optional browser extensions in place.
+
+Service policies and controls
+Zeph https://zeph.to/policy/privacy
+Microsoft https://privacy.microsoft.com/privacystatement
+WebView2 https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/data-privacy
+GitHub https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement
+Google sign-in https://policies.google.com/privacy
+Apple sign-in https://www.apple.com/legal/privacy/
+Extension https://github.com/thepick/zeph-companion/blob/main/PRIVACY.md
+
+Questions can be posted at https://github.com/thepick/zeph-companion/issues. Issues are public. Leave out personal details, files, message contents and sign-in information.
