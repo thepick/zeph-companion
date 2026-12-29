@@ -69,7 +69,8 @@ with sync_playwright() as p:
   "ws.fire('a');render('a','LINE','private',null)",
   "ws.fire('a');render('a','LINE','private','LINE',8000)",
   "ws.fire('a');ws.fire('a');render('a')",
-  "ws.fire('a');ws.fire('b');render('b');render('a')",
+  "ws.fire('a');ws.fire('b');render('b');render('a','LINE','unmatched',null)",
+  "ws.fire('a');render('a');render('a')",
   "ws.fire('a');ws.fire('a','removed');ws.fire('b');render('a')",
   "ws.fire('a');ws.fire('a','removed');ws.fire('a');render('a')",
   "render('a');ws.fire('a')",
@@ -104,6 +105,30 @@ with sync_playwright() as p:
  fresh();run("ws.fire('a');render('a');Object.defineProperty(document.querySelector('p+p'),'textContent',{get(){throw Error('private preview accessed')}})")
  assert len(posts())==1 and 'PRIVATE' not in str(posts())
  fresh()
+ run("ws.fire('a');ws.fire('b');render('b');render('a')")
+ assert len(posts())==2 and all('PRIVATE' not in p for p in posts())
+ run("for(const id of ['1','2'])chrome.webview.message({data:{phoneGeneration:'1',phoneActive:id}})")
+ run("chrome.webview.message({data:{phoneGeneration:'1',phoneClosed:'2'}})")
+ run("const now=Date.now();Date.now=()=>now+31000;ws.fire('b','removed');ws.fire('a','removed')")
+ assert page.evaluate("sent.filter(s=>s.startsWith('phone:close:'))")==['phone:close:1:1']
+ fresh()
+ run("optionsFor('2','1');ws.fire('a');ws.fire('b');render('b','Mail','second');render('a','Mail','first')")
+ assert [p.split('\t')[1].strip() for p in posts()]==['first','second']
+ fresh()
+ run("ws.fire('a');ws.fire('b');render('b','Later')")
+ run("render('a','Earlier')")
+ assert len(posts())==2 and ':1:1:' in posts()[0] and ':1:2:' in posts()[1]
+ run("ws.fire('a','removed');ws.fire('b','removed')")
+ assert page.evaluate("sent.slice(-2)")==['phone:close:1:2','phone:close:1:1']
+ fresh()
+ run("ws.fire('a');render('a');ws.fire('b');render('b')")
+ assert len(posts())==2
+ fresh()
+ run("ws.fire('a');ws.fire('b');render('a');render('b');window.delayed=document.querySelectorAll('[data-sonner-toaster]')[1];delayed.remove()")
+ assert not posts()
+ run("document.body.append(delayed)")
+ assert len(posts())==2
+ fresh()
  run("ws.fire('held');render('held')")
  run("chrome.webview.message({data:{phoneGeneration:'1',phoneActive:'1'}})")
  run("const now=Date.now();Date.now=()=>now+31000;ws.fire('late');render('late')")
@@ -112,7 +137,7 @@ with sync_playwright() as p:
  fresh()
  run("ws.fire('old');render('old')")
  run("chrome.webview.message({data:{phoneGeneration:'1',phoneActive:'1'}})")
- run("chrome.webview.message({data:{phoneGeneration:'1',phoneActive:'0'}})")
+ run("chrome.webview.message({data:{phoneGeneration:'1',phoneClosed:'1'}})")
  run("const now=Date.now();Date.now=()=>now+31000;ws.fire('old','removed')")
  assert not page.evaluate("sent.includes('phone:close:1:1')"),'stale dismissal'
  fresh()
@@ -129,5 +154,31 @@ with sync_playwright() as p:
  run("void Object.defineProperty(Notification,'permission',{value:'granted'})")
  page.wait_for_function("sent.includes('phone:reset:1')",timeout=5000)
  assert not errors,errors
+ fresh()
+ run("""window.permissionStatus=new EventTarget();
+ window.registrations=0;
+ for(const [method,delta] of [['addEventListener',1],['removeEventListener',-1]]){
+   permissionStatus[method]=function(...args){
+     registrations+=delta;return EventTarget.prototype[method].apply(this,args)
+   }
+ }
+ Object.defineProperty(navigator,'permissions',{value:{query:async()=>permissionStatus}});
+ window.ack=(kind,id,generation='1')=>chrome.webview.message({data:{phoneGeneration:generation,[kind]:id}});
+ ws.fire('one');ws.fire('two');render('one','Mail');render('two','Chat')""")
+ run("ack('phoneActive','1');ack('phoneActive','2');ack('phoneClosed','1');ack('phoneClosed','2','old')")
+ assert page.evaluate('registrations')==1
+ run("ack('phoneClosed','2')")
+ assert page.evaluate('registrations')==0
+ fresh()
+ run("""window.completeQuery=null;
+ Object.defineProperty(navigator,'permissions',{value:{query:()=>new Promise(resolve=>window.completeQuery=resolve)}});
+ ws.fire('one');render('one')""")
+ run("chrome.webview.message({data:{phoneGeneration:'1',phoneActive:'1'}})")
+ run("optionsFor('2');completeQuery({addEventListener(){window.leaked=true}})")
+ assert not page.evaluate('window.leaked===true')
+ fresh()
+ run("for(let i=0;i<25;i++)ws.fire('batch-'+i);for(let i=24;i>=0;i--)render('batch-'+i)")
+ assert len(posts())==25 and len({p.split(':')[3] for p in posts()})==25
+ assert all('PRIVATE' not in p for p in posts())
  print('PASS mirror matching, redaction, permissions, stale sessions and ambiguity')
  b.close()

@@ -70,7 +70,7 @@ The panel uses Zeph’s device list and connection updates. **Unknown** means li
 Right-click the tray icon and choose **Settings**, or use **Settings** in the Zeph window. Changes save on this PC.
 
 - **General** controls Windows startup, the initial window, closing to the tray, Explorer sharing, bringing drafts forward and the light or dark theme. **Manage in Zeph** opens Zeph’s own device settings.
-- **Notifications** controls sound, full-screen alerts, filename previews, the tray count, disconnect warnings, screen, corner and duration. **Show test** previews a desktop popup even when regular alerts are off. These popups are separate from Windows notification history. Turning off alerts or filename previews immediately closes any affected alert. To dismiss a persistent popup with the keyboard, press **Windows+B**, select the Zeph tray icon, press **Shift+F10**, then choose **Dismiss notification**.
+- **Notifications** controls sound, full-screen alerts, filename previews, the tray count, disconnect warnings, screen, corner and duration. **Show test** previews a desktop popup even when regular alerts are off. These popups are separate from Windows notification history. Turning off alerts or filename previews immediately closes any affected alert. To dismiss all popups with the keyboard, press **Windows+B**, select the Zeph tray icon, press **Shift+F10**, then choose **Dismiss all notifications**.
 - **File transfers** controls feed previews, the local download folder, duplicate names, automatic downloads, opening the folder, default destination, attachment highlights and completion alerts.
 - **Advanced** lets you clear the count, test notifications, repair Explorer sharing, reconnect, clear cached files, install the browser extension or reset local preferences. Clearing the disk cache keeps your sign-in.
 
@@ -82,11 +82,15 @@ Automatic downloads and filename previews start off. Automatic downloads work wh
 
 ## How long notifications stay on screen
 
-Open **Settings → Notifications → Placement and timing**. Set **Phone notification duration** for Android popups and **Other notification duration** for inbox, transfer and connection alerts. Turn on phone notifications to change their duration. **Show test** displays a sample with no personal content. Dismiss one sample before trying the next.
+Open **Settings → Notifications → Placement and timing**. Set **Phone notification duration** for Android popups and **Other notification duration** for inbox, transfer and connection alerts. Turn on phone notifications to change their duration. **Show test** displays a sample with no personal content.
 
 Choose **3, 5, 10, 15 or 30 seconds**, **1 minute**, **Custom…** or **Until dismissed**. For a custom time, enter a whole number from 1 to 300 seconds and select **Save**. **Cancel** or **Esc** discards the edit. Changes apply to the next popup. Both durations default to 5 seconds. On upgrade, other alerts keep their old duration. Phone alerts start with the time they previously used, including 10 seconds if the old setting was longer or indefinite.
 
-**Until dismissed** turns off the timer. A new inbox or transfer alert can still replace a popup. Automatic updates wait for the popup to close. Message previews and filenames can remain visible, so turn off previews if you share your screen.
+New alerts stack at the selected corner. Phone alerts always use the bottom right. Use **×** to close one alert. The remaining alerts move together to fill the gap.
+
+When the screen fills up, click **+N more** to bring a waiting alert into view. You can also choose **Show waiting notification** from the tray menu. Each timer runs only while its alert is visible.
+
+**Until dismissed** turns off the timer. Automatic updates wait for all popups to close. Message previews and filenames can remain visible, so turn off previews if you share your screen.
 
 ## Android phone notifications (experimental)
 
@@ -99,7 +103,7 @@ Starting with Windows version **2026.12.29.1947**, you can show notifications fr
 
 The phone popup shows the app name at the bottom right of your selected screen. **Show message previews** adds the short line Zeph displays. It can contain private messages, names or codes. Both switches start off. Filename previews are independent. These settings apply only to Companion popups. Zeph can still show content inside its own window.
 
-Click the popup to dismiss it on this PC. If Zeph reports that the notification was removed on your phone, the matching popup closes too. File alerts take priority. Companion skips new phone alerts while a popup is visible and for three seconds after a phone popup closes. Nothing queues for later. If Zeph is in front, use its in-app alerts.
+Click the popup to dismiss it on this PC. If Zeph reports that the notification was removed on your phone, the matching popup closes too. Locking Windows clears both visible and waiting phone alerts. Companion skips phone alerts it cannot match reliably. If Zeph is in front, use its in-app alerts.
 
 Companion checks the live event against Zeph’s latest rendered banner and short alert. It handles the app name and optional preview in memory. It does not send them to browser extensions, add them to Windows notification history or change file counts. A change to Zeph’s website can interrupt detection. Turn off **Phone notifications** to stop the trial.
 

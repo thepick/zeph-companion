@@ -80,7 +80,10 @@ static H start_phone_fixture(){
    return S_OK;
   }).Get());
 }
+API void stack_test_area(int height);
 API void test_panel(int id){
+ if(id==93||id==94||id==99)stack_test_area(id==99?100:id==93?285:0);
+ if(id>=95&&id<=98)prefs::set(L"corner",std::to_wstring(id-95));
  if(id>=90&&id<=92&&prefs::ready&&prefs::ui){
   // Drive the embedded settings controls, including their real save path.
   const wchar_t* command=id==90?LR"JS((()=>{

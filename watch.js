@@ -70,8 +70,8 @@
         replaceView(new URL('/',location.origin));
       return;
     }
-    if(typeof e.data?.phoneActive==='string'){
-      if(options.phoneGeneration===e.data.phoneGeneration)phone.displayed(e.data.phoneActive);
+    if(typeof e.data?.phoneActive==='string'||typeof e.data?.phoneClosed==='string'){
+      if(options.phoneGeneration===e.data.phoneGeneration)phone.acknowledge(e.data);
       return;
     }
     if(e.data?.zephPrefs!=='1')return;
@@ -1229,41 +1229,50 @@
   const phone=(()=>{
     const banner='div.mx-5.mb-2.flex.items-center.gap-3.border';
     const lifetime=4000, recent=new Map();
-    let pending,active,serial=0,expiry,cleanup;
-    function forgetActive(){
-      if(active?.permission)active.permission.removeEventListener('change',sync);
-      clearInterval(active?.fallback);
-      active=undefined;
+    const pending=new Map(),active=new Map(),used=new WeakSet();
+    let serial=0,cleanup,watch;
+    function unwatch(){
+      if(watch?.permission)watch.permission.removeEventListener('change',sync);
+      clearInterval(watch?.fallback);
+      watch=undefined;
     }
     async function watchPermission(item){
       // A persistent popup can outlast all DOM activity. Querying never prompts.
       try{
         const permission=await navigator.permissions.query({name:'notifications'});
-        if(item!==active)return;
+        if(item!==watch)return;
         permission.addEventListener('change',sync);
         item.permission=permission;
       }catch{
-        if(item!==active)return;
+        if(item!==watch)return;
         item.fallback=setInterval(sync,1000);
       }
       sync();
     }
-    function displayed(id){
-      if(id==='0'){forgetActive();return}
+    function acknowledge({phoneActive,phoneClosed}){
+      if(phoneClosed){
+        for(const [key,id] of active)if(id===phoneClosed)active.delete(key);
+        if(!active.size)unwatch();
+        return;
+      }
       for(const [key,item] of recent){
-        if(item.sent&&String(item.id)===id){
-          forgetActive();
-          active={key,id};
-          watchPermission(active);
+        if(item.id===phoneActive){
+          active.set(key,phoneActive);
+          if(!watch)watchPermission(watch={});
           return;
         }
       }
     }
-    function cancel(){clearTimeout(expiry);pending=undefined}
+    function cancel(key){
+      clearTimeout(pending.get(key)?.expiry);
+      pending.delete(key);
+    }
     function clear(notify=false){
-      cancel();clearTimeout(cleanup);
-      if(notify&&(active||recent.size))emit('phone:reset:'+options.phoneGeneration);
-      forgetActive();
+      for(const key of pending.keys())cancel(key);
+      clearTimeout(cleanup);
+      if(notify&&(active.size||recent.size))emit('phone:reset:'+options.phoneGeneration);
+      unwatch();
+      active.clear();
       recent.clear();
     }
     function allowed(ws){
@@ -1282,64 +1291,90 @@
       for(const [id,item] of recent)if(now-item.time>30000)recent.delete(id);
       const previous=recent.get(key);
       if(data.action==='removed'){
-        if(pending?.key===key)cancel();
-        const id=active?.key===key?active.id:previous?.sent?previous.id:null;
+        cancel(key);
+        const id=active.get(key)||previous?.id;
         if(id)emit('phone:close:'+options.phoneGeneration+':'+id);
-        if(active?.key===key)forgetActive();
-        // A completed post can be reused after removal. Keep canceled keys
-        // quarantined because late decryption could look like a new post.
-        if(previous?.sent)recent.delete(key);
+        if(active.delete(key)&&!active.size)unwatch();
+        // Quarantine canceled keys against a late decryption.
+        if(previous?.id)recent.delete(key);
         return;
       }
-      if(data.action!=='posted'||!allowed(ws)||active?.key===key)return;
-      const overlap=!!pending;
-      cancel();
-      if(previous||recent.size>=128)return;
-      const item={id:++serial,time:now,sent:false};
+      if(data.action!=='posted'||!allowed(ws)||active.has(key))return;
+      if(previous||recent.size>=128){cancel(key);return}
+      const item={time:now};
       recent.set(key,item);
       clearTimeout(cleanup);
-      // The one visible notification can outlive this deduplication window.
       cleanup=setTimeout(()=>recent.clear(),30000);
-      if(overlap)return;
-      pending={ws,key,item,old:new Set(document.querySelectorAll(banner+','+selector))};
-      expiry=setTimeout(cancel,lifetime);
+      pending.set(key,{ws,item,old:new Set(document.querySelectorAll(banner+','+selector)),
+        expiry:setTimeout(()=>cancel(key),lifetime)});
     }
     function sync(){
-      if(!recent.size&&!active)return;
+      if(!recent.size&&!active.size)return;
       if(!inbox()||window.Notification?.permission!=='denied'){clear(true);return}
-      if(!pending)return;
-      const {ws,key,item,old}=pending;
+      if(!pending.size)return;
       const now=Date.now();
-      if(!allowed(ws)||now<item.time||now-item.time>lifetime){cancel();return}
-      const rows=Array.from(document.querySelectorAll(banner)).filter(row=>!old.has(row)&&
+      const rows=Array.from(document.querySelectorAll(banner)).filter(row=>
         row.matches(':has(> button[type="button"] + button[aria-label])'));
-      if(rows.length>1){cancel();return}
-      const row=rows[0];
-      if(!row)return;
-      const id=cardKey(row);
-      if(typeof id!=='string'||!id.startsWith(key+'_'))return;
-      const stamp=id.slice(key.length+1);
-      if(!/^\d{13}$/.test(stamp)||Number(stamp)<item.time||Number(stamp)>now)return;
-      const lines=row.querySelectorAll(':scope > button:first-child > div > p.truncate');
-      if(lines.length!==2)return;
-      const app=text(lines[0].textContent,96);
-      if(!app)return;
-      const toasts=Array.from(document.querySelectorAll(selector)).filter(t=>!old.has(t)&&
-        !t.querySelector('button[data-button]')&&t.querySelector('[data-title]')?.textContent.trim()===app);
-      if(toasts.length>1){cancel();return}
-      if(!toasts.length)return;
-      let line='';
-      if(options.phonePreview==='1'){
-        const value=lines[1].textContent;
-        if(value!==(toasts[0].querySelector('[data-description]')?.textContent||''))return;
-        line=text(value,240);
+      const toasts=Array.from(document.querySelectorAll(selector)).filter(t=>
+        !used.has(t)&&!t.querySelector('button[data-button]'));
+      const candidates=[];
+      for(const [key,{ws,item,old}] of pending){
+        if(!allowed(ws)||now<item.time||now-item.time>lifetime){cancel(key);continue}
+        const matches=rows.filter(row=>{
+          if(old.has(row))return false;
+          const id=cardKey(row);
+          if(typeof id!=='string'||!id.startsWith(key+'_'))return false;
+          const stamp=id.slice(key.length+1);
+          return /^\d{13}$/.test(stamp)&&Number(stamp)>=item.time&&Number(stamp)<=now;
+        });
+        if(matches.length>1){cancel(key);continue}
+        if(!matches.length)continue;
+        const lines=matches[0].querySelectorAll(':scope > button:first-child > div > p.truncate');
+        if(lines.length!==2)continue;
+        const app=text(lines[0].textContent,96);
+        if(!app)continue;
+        const preview=options.phonePreview==='1';
+        const value=preview?lines[1].textContent:'';
+        const eligible=toasts.filter(t=>!old.has(t)&&
+          t.querySelector('[data-title]')?.textContent.trim()===app&&
+          (!preview||value===(t.querySelector('[data-description]')?.textContent||'')));
+        if(eligible.length)candidates.push({key,item,app,value,eligible});
       }
-      cancel();item.sent=true;
-      emit('phone:post:'+options.phoneGeneration+':'+item.id+':'+item.time+':'+app+'\t'+line+'\n');
+      // Identical same-app alerts can arrive in one DOM update. Accept only
+      // complete groups, one fresh toast per keyed row. Never share a toast.
+      const groups=new Map();
+      for(const c of candidates){
+        // App names cannot contain tabs. Keep previews local to this scan.
+        const signature=c.app+'\t'+c.value;
+        if(!groups.has(signature))groups.set(signature,[]);
+        groups.get(signature).push(c);
+      }
+      for(const group of groups.values()){
+        // Later posts exclude more preexisting elements. Match the most
+        // constrained first, and wait for any still-rendering siblings.
+        group.sort((a,b)=>a.eligible.length-b.eligible.length);
+        const available=new Set(group.flatMap(c=>c.eligible));
+        if(available.size!==group.length)continue;
+        for(const c of group){
+          const toast=c.eligible.find(t=>available.has(t));
+          if(!toast)break;
+          available.delete(toast);
+        }
+        if(available.size)continue;
+        for(const c of group)c.matched=true;
+        for(const c of group)for(const t of c.eligible)used.add(t);
+      }
+      for(const {key,item,app,value,matched} of candidates){
+        if(!matched)continue;
+        cancel(key);
+        // Assign serials at emission: decryption can finish out of order.
+        item.id=String(++serial);
+        emit('phone:post:'+options.phoneGeneration+':'+item.id+':'+item.time+':'+app+'\t'+text(value,240)+'\n');
+      }
     }
     addEventListener('pagehide',()=>clear(true));
     addEventListener('popstate',()=>clear(true));
-    return {event,sync,clear,displayed};
+    return {event,sync,clear,acknowledge};
   })();
   // Encrypted toasts omit the attachment count. Observe the same incoming
   // event as the Zeph inbox. This creates no new socket.

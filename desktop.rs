@@ -45,6 +45,8 @@ extern "system" {
     fn show_alert(body: W);
     fn test_alert() -> i32;
     fn dismiss_notice();
+    fn notice_overflow() -> i32;
+    fn next_notice();
     fn notice_active() -> i32;
     fn open_addon_settings();
     fn connection_status(label: W);
@@ -188,7 +190,8 @@ unsafe fn menu(tray: bool, visible: bool) -> usize {
         item(m, 1, "&Open Zeph", 0);
     }
     if tray && notice_active()!=0 {
-        item(m, 15, "Dismiss &notification", 0);
+        if notice_overflow()!=0 { item(m, 17, "Show &waiting notification", 0); }
+        item(m, 15, "Dismiss all &notifications", 0);
     }
     item(m, 3, "&Reload Zeph", 0);
     item(m, 14, "&Downloads", 0);
@@ -326,6 +329,7 @@ unsafe fn dispatch(w: usize, id: usize) -> Res<()> {
   5=>{if test_alert()==0{return Err("Windows could not show this notification.".into())}},
   13=>open_settings(),
   15=>dismiss_notice(),
+  17=>next_notice(),
   16=>open_addon_settings(),
   14=>{show(w);if show_downloads()==0{return Err("Could not open Downloads. Try again once Zeph has loaded.".into())}},
   ADD_ZEN|ADD_FIREFOX=>{install::addon(id==ADD_ZEN)?;},
@@ -334,7 +338,7 @@ unsafe fn dispatch(w: usize, id: usize) -> Res<()> {
   10=>{if dialog("Open Zeph in your default browser? This is a separate session. Signing in there won’t connect the desktop app or enable tray alerts.",0x24)==6{open("https://app.zeph.to/")}},
   #[cfg(qa)] 71=>simulate(),
   #[cfg(qa)] 73=>simulated_inbox(),
-  #[cfg(qa)] 74..=92=>test_panel(id as i32),
+  #[cfg(qa)] 74..=99=>test_panel(id as i32),
 
   _=>{}
  }

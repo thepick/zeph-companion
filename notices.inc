@@ -1,12 +1,19 @@
 #include <vector>
+#include <algorithm>
 #include <windowsx.h>
 #include <new>
 #include "notice-time.h"
-API void phone_notice_closed();
+API void phone_notice_closed(ULONGLONG id);
 namespace notice_detail {
 constexpr int closeSize=30,logo=PopupStyle::logoSize,inset=10;
 struct Notice : PopupStyle {
- HWND owner{};
+ HWND owner{},window{};
+ int monitor{},corner{},width{},height{};
+ RECT work{},target{};
+ bool fits=false,visible=false,sound=false,announced=false;
+ ULONGLONG id{},deadline{};
+ UINT remaining{};
+ std::wstring original;
  bool filename=false,phone=false;
  int refs=1;
  RECT heading{},detail{},close{};
@@ -55,10 +62,6 @@ struct Notice : PopupStyle {
  }
 };
 void release_notice(Notice* n){if(--n->refs==0)delete n;}
-HWND current{};
-ULONGLONG phoneQuietUntil{};
-constexpr UINT_PTR expiryTimer=1,ownerTimer=2;
-void release(HWND h){if(current==h)current=nullptr;DestroyWindow(h);}
 BOOL CALLBACK count_monitor(HMONITOR, HDC, LPRECT, LPARAM p){++*reinterpret_cast<int*>(p);return TRUE;}
 BOOL CALLBACK list_monitor(HMONITOR h,HDC,LPRECT,LPARAM p){reinterpret_cast<std::vector<HMONITOR>*>(p)->push_back(h);return TRUE;}
 HMONITOR selected_monitor(int index){
@@ -66,10 +69,11 @@ HMONITOR selected_monitor(int index){
  if(index<=0){for(auto h:all){MONITORINFO mi{sizeof(mi)};if(GetMonitorInfoW(h,&mi)&&(mi.dwFlags&MONITORINFOF_PRIMARY))return h;}return MonitorFromWindow(GetDesktopWindow(),MONITOR_DEFAULTTOPRIMARY);}
  return index<=static_cast<int>(all.size())?all[index-1]:MonitorFromWindow(GetDesktopWindow(),MONITOR_DEFAULTTOPRIMARY);
 }
+#include "notice-stack.inc"
 void paint(HWND h,Notice* n,HDC dest){
  RECT r{};GetClientRect(h,&r);HDC dc=CreateCompatibleDC(dest);HBITMAP bm=CreateCompatibleBitmap(dest,r.right,r.bottom);
  auto old=SelectObject(dc,bm);
- n->paintBase(dc,r,n->px(inset+2),(r.bottom-n->px(logo))/2,n->px(logo));
+ n->paintBase(dc,r,n->px(inset+2),(n->height-n->px(logo))/2,n->px(logo));
  SetBkMode(dc,TRANSPARENT);SetTextColor(dc,n->ink);auto prev=SelectObject(dc,n->titleFont);
  DrawTextW(dc,n->title.c_str(),-1,&n->heading,DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX);
  SelectObject(dc,n->detailFont);SetTextColor(dc,n->secondary);
@@ -100,10 +104,19 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
    if(d->uItemState&CDIS_FOCUS){InflateRect(&box,-3,-3);DrawFocusRect(dc,&box);}
    return CDRF_SKIPDEFAULT;
   }
-  case WM_COMMAND:if(LOWORD(w)==IDCANCEL){release(h);return 0;}break;
+  case WM_DISPLAYCHANGE:case WM_SETTINGCHANGE:case WM_DPICHANGED:
+   if(!cards.empty()&&cards.front()==n)resizeStack();
+   return 0;
+  case WM_COMMAND:
+   if(LOWORD(w)==moreId){advance();return 0;}
+   if(LOWORD(w)==IDCANCEL){release(h);return 0;}break;
   case WM_CLOSE:release(h);return 0;
   case WM_TIMER:
-   if(w==expiryTimer){KillTimer(h,expiryTimer);release(h);return 0;}
+   if(w==expiryTimer&&n->deadline){
+    auto now=GetTickCount64();
+    if(now>=n->deadline||!SetTimer(h,expiryTimer,UINT(n->deadline-now),nullptr))release(h);
+    return 0;
+   }
    if(w==ownerTimer&&!IsWindow(n->owner)){KillTimer(h,ownerTimer);release(h);return 0;}
    return 0;
   case WM_LBUTTONUP:{POINT p{GET_X_LPARAM(l),GET_Y_LPARAM(l)};
@@ -112,78 +125,71 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
   case WM_ERASEBKGND:return 1;
   case WM_PRINTCLIENT:paint(h,n,(HDC)w);return 0;
   case WM_PAINT:{PAINTSTRUCT ps{};auto dc=BeginPaint(h,&ps);paint(h,n,dc);EndPaint(h,&ps);return 0;}
-  case WM_DESTROY:
-   // Ensure a busy phone leaves room for the updater's two-second poll.
-   if(n->phone){
-    phoneQuietUntil=GetTickCount64()+3000;
-    phone_notice_closed();
-   }
-   if(current==h)current=nullptr;
-   return 0;
+  case WM_DESTROY:removed(n);return 0;
   case WM_NCDESTROY:SetWindowLongPtrW(h,GWLP_USERDATA,0);release_notice(n);return DefWindowProcW(h,m,w,l);
  }
  return DefWindowProcW(h,m,w,l);
 }
 }
-API BOOL notice_active(){return notice_detail::current!=nullptr;}
-API void dismiss_notice(){if(auto h=notice_detail::current)notice_detail::release(h);}
-API void dismiss_phone_notice(){
- using namespace notice_detail;
- if(!current)return;
- auto n=reinterpret_cast<Notice*>(GetWindowLongPtrW(current,GWLP_USERDATA));
- if(n&&n->phone)dismiss_notice();
+API int notice_monitors(){int n=0;EnumDisplayMonitors(nullptr,nullptr,notice_detail::count_monitor,(LPARAM)&n);return n;}
+#ifdef QA
+API void stack_test_area(int height){
+ notice_detail::testHeight=height;
+ notice_detail::resizeStack();
+}
+#endif
+API BOOL notice_active(){return !notice_detail::cards.empty();}
+API BOOL notice_overflow(){return notice_detail::waiting!=0;}
+API void next_notice(){notice_detail::advance();}
+API void dismiss_notice(){
+ notice_detail::closeMatching([](auto){return true;});
+}
+API void dismiss_phone_notice(ULONGLONG id){
+ notice_detail::closeMatching([id](auto n){return n->phone&&(!id||n->id==id);});
 }
 API void refresh_notice(BOOL alerts,BOOL preview){
  using namespace notice_detail;
- if(!current)return;
- auto n=reinterpret_cast<Notice*>(GetWindowLongPtrW(current,GWLP_USERDATA));
- if(!n)return;
- if(!alerts||(!preview&&n->filename)){release(current);return;}
- n->colors();RedrawWindow(current,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN);
+ for(auto n:cards)n->colors();
+ closeMatching([=](auto n){return !alerts||(!preview&&n->filename);});
+ for(auto n:cards)RedrawWindow(n->window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN);
 }
-extern "C" int notice_monitors(){int n=0;EnumDisplayMonitors(nullptr,nullptr,notice_detail::count_monitor,(LPARAM)&n);return n;}
-static BOOL show_notice(HWND app,LPCWSTR title,LPCWSTR body,int seconds,int monitor,int corner,int sound,int fullscreen,BOOL filename,bool phone){
+
+static BOOL show_notice(HWND app,LPCWSTR title,LPCWSTR body,int seconds,int monitor,int corner,int sound,int fullscreen,BOOL filename,bool phone,ULONGLONG id=0){
  using namespace notice_detail;
  if(!IsWindow(app)||!title||!body||monitor<0||monitor>notice_monitors()||corner<0||corner>3||!notice_time::valid(seconds))return FALSE;
  if(fullscreen!=2){QUERY_USER_NOTIFICATION_STATE state=QUNS_ACCEPTS_NOTIFICATIONS;
   if(SUCCEEDED(SHQueryUserNotificationState(&state))&&state!=QUNS_ACCEPTS_NOTIFICATIONS&&
      !(fullscreen&&(state==QUNS_BUSY||state==QUNS_RUNNING_D3D_FULL_SCREEN)))return FALSE;}
- if(phone){
-  // Never replace a regular notice or extend a phone burst with a fresh timer.
-  if(current||(fullscreen!=2&&GetTickCount64()<phoneQuietUntil))return FALSE;
- }else if(current&&IsWindow(current))release(current);
- auto n=new(std::nothrow) Notice{};if(!n)return FALSE;n->owner=app;n->filename=filename;n->phone=phone;n->title=title;n->body=body;n->styles();
+ if(cards.size()>=stackLimit)return FALSE;
+ auto n=new(std::nothrow) Notice{};
+ if(!n)return FALSE;
+ n->owner=app;n->filename=filename;n->phone=phone;n->title=title;n->original=body;n->styles();
+ n->monitor=monitor;n->corner=corner;n->id=id;n->remaining=seconds*1000;n->sound=sound!=0;
  static const wchar_t cls[]=L"ZephCompanionNoticeWindow";
  static bool registered=false;
  if(!registered){WNDCLASSW wc{};wc.hInstance=GetModuleHandleW(nullptr);wc.lpfnWndProc=proc;wc.lpszClassName=cls;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.style=CS_DROPSHADOW;
   if(!RegisterClassW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS){delete n;return FALSE;}registered=true;}
- HMONITOR mon=selected_monitor(monitor);MONITORINFO mi{sizeof(mi)};if(!GetMonitorInfoW(mon,&mi)){delete n;return FALSE;}
- int pad=n->px(12),available=mi.rcWork.right-mi.rcWork.left-2*pad;
- if(available<n->px(220)){delete n;return FALSE;}
- int width=0,height=0;
  HDC dc=GetDC(nullptr);if(!dc){delete n;return FALSE;}
- n->layout(dc,available,filename!=FALSE,width,height);
+ measure(n,dc);
  ReleaseDC(nullptr,dc);
- int maxHeight=mi.rcWork.bottom-mi.rcWork.top-2*pad;if(height>maxHeight){delete n;return FALSE;}
- int x=(corner==1||corner==3)?mi.rcWork.left+pad:mi.rcWork.right-width-pad;
- int y=(corner==2||corner==3)?mi.rcWork.top+pad:mi.rcWork.bottom-height-pad;
+ if(!n->width||n->height+2*n->px(12)>n->work.bottom-n->work.top){delete n;return FALSE;}
  // Keep filenames and all phone text out of window titles and assistive announcements.
  const std::wstring accessible=phone?L"Zeph Companion — Phone notification":
     std::wstring(L"Zeph Companion notification — ")+n->title+(filename?L"":L" — "+n->body);
- HWND h=CreateWindowExW(WS_EX_NOACTIVATE|WS_EX_TOPMOST|WS_EX_TOOLWINDOW,cls,accessible.c_str(),WS_POPUP|WS_CLIPCHILDREN,x,y,width,height,app,nullptr,GetModuleHandleW(nullptr),n);
- if(!h){release_notice(n);return FALSE;}current=h;release_notice(n);
- n->clip(h,width,height);
- ShowWindow(h,SW_SHOWNOACTIVATE);UpdateWindow(h);
- if(seconds&&!SetTimer(h,expiryTimer,(UINT)seconds*1000,nullptr)){release(h);return FALSE;}
+ HWND h=CreateWindowExW(WS_EX_NOACTIVATE|WS_EX_TOPMOST|WS_EX_TOOLWINDOW,cls,accessible.c_str(),WS_POPUP|WS_CLIPCHILDREN,
+   n->work.left,n->work.top,n->width,n->height,app,nullptr,GetModuleHandleW(nullptr),n);
+ if(!h){release_notice(n);return FALSE;}
+ n->window=h;
+ release_notice(n); // WM_NCCREATE retained the window's reference.
  if(!SetTimer(h,ownerTimer,500,nullptr)){release(h);return FALSE;}
- NotifyWinEvent(EVENT_SYSTEM_ALERT,h,OBJID_WINDOW,CHILDID_SELF);
- if(sound)MessageBeep(MB_ICONINFORMATION);
- return TRUE;
+ cards.insert(cards.begin(),n);
+ reflow();
+ return IsWindow(h);
 }
 API BOOL display_notice(HWND app,LPCWSTR title,LPCWSTR body,int seconds,int monitor,int corner,int sound,int fullscreen,BOOL filename){
  return show_notice(app,title,body,seconds,monitor,corner,sound,fullscreen,filename,false);
 }
-API BOOL display_phone_notice(HWND app,LPCWSTR appName,LPCWSTR preview,int seconds,int monitor,int sound,int fullscreen){
+API BOOL display_phone_notice(HWND app,LPCWSTR appName,LPCWSTR preview,int seconds,int monitor,int sound,int fullscreen,ULONGLONG id){
  if(!appName||!*appName||!preview)return FALSE;
- return show_notice(app,appName,*preview?preview:L"Phone notification",seconds,monitor,0,sound,fullscreen,FALSE,true);
+ return show_notice(app,appName,*preview?preview:L"Phone notification",seconds,monitor,0,sound,fullscreen,FALSE,true,id);
 }

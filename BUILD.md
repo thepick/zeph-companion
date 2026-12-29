@@ -6,7 +6,9 @@ Run `.\build.ps1` in PowerShell from the extracted directory. The result is **Ze
 
 The Rust sources handle installation, settings, badge messaging, tray behavior, window lifecycle and error recovery. The native C++ files provide the Windows and WebView2 COM interfaces. The loader, notices and unchanged signed XPI are embedded in the release executable.
 
-The local WebView2 settings page is embedded from settings.html. The C++ bridge includes prefs.inc, panel.inc and downloads.inc. The Windows popup code lives in notices.inc.
+The local WebView2 settings page is embedded from settings.html. The C++ bridge includes prefs.inc, panel.inc and downloads.inc. The Windows popup code lives in notices.inc. The placement, overflow and timing logic lives in notice-stack.inc.
+
+After **.\build.ps1 -QA**, run **python -X utf8 stack-test.py** with other QA sessions closed. It uses synthetic phone messages and a reduced work area inside the QA popup code. It checks corner placement, close and reflow, overflow navigation, independent timers, Android removals, simulated lock cycles and updater idle state. It leaves the Windows display settings unchanged.
 
 ## Tests
 

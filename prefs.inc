@@ -10,7 +10,7 @@ extern "C" int pref_command(int id,int value);
 extern "C" int save_options(const void* bytes,size_t length);
 extern "C" int notice_monitors();
 extern "C" BOOL display_notice(HWND,LPCWSTR,LPCWSTR,int,int,int,int,int,BOOL);
-extern "C" BOOL display_phone_notice(HWND,LPCWSTR,LPCWSTR,int,int,int,int);
+extern "C" BOOL display_phone_notice(HWND,LPCWSTR,LPCWSTR,int,int,int,int,ULONGLONG);
 API void style_frame(HWND);
 API void refresh_notice(BOOL alerts,BOOL preview);
 namespace mirror { void reset(); unsigned generation(); bool enabled(); }
@@ -159,9 +159,9 @@ int noticeScreen(){
  int monitor=_wtoi(opt[L"monitor"].c_str());
  return monitor>notice_monitors()?0:monitor;
 }
-bool phoneNotice(const wstring& app,const wstring& line,bool test=false){
+bool phoneNotice(const wstring& app,const wstring& line,bool test=false,ULONGLONG id=0){
  return display_phone_notice(mainwin,app.c_str(),line.c_str(),_wtoi(opt.at(L"phoneSeconds").c_str()),
-   noticeScreen(),on(L"sound"),test?2:on(L"fullscreen"))!=0;
+   noticeScreen(),on(L"sound"),test?2:on(L"fullscreen"),id)!=0;
 }
 bool notice(const wstring& title,const wstring& text,bool test=false,bool filename=false){
  if(!test&&!on(L"alerts"))return true;
@@ -234,7 +234,7 @@ void action(const wstring& s){
  else if(s==L"action:folder")browse();
  else if(s==L"action:cache")clearCache();
  else if(s==L"action:testPhone"){
-  if(!phoneNotice(L"Sample app",L"Test phone notification",true))msg(L"Could not show the phone test. Dismiss any open notification and try again.");
+  if(!phoneNotice(L"Sample app",L"Test phone notification",true))msg(L"Windows could not show this phone notification.");
  }
  else if(s==L"action:test"){if(!notice(L"Zeph Companion",L"Test notification · Nothing was sent.",true))msg(L"Windows could not show this notification.");}
  else if(s==L"action:clear"){if(pref_command(4,0))msg(L"Unread count cleared.");}

@@ -2,26 +2,25 @@
 // session safety, and display. A phone event can never perform an inbox action.
 #include <wtsapi32.h>
 #pragma comment(lib,"wtsapi32.lib")
-API void dismiss_phone_notice();
+#include <set>
+API void dismiss_phone_notice(ULONGLONG id);
 
 namespace mirror {
 unsigned epoch=1;
-ULONGLONG last=0,active=0,pending=0;
+ULONGLONG last=0;
+std::set<ULONGLONG> pending;
 bool registered=false,paused=false,locked=false;
 
-// Acknowledge only a popup Windows actually displayed. The page keeps its
-// removal key locally, even after the short duplicate filter expires.
-void setActive(ULONGLONG id){
- if(active==id)return;
- active=id;
- if(web)web->PostWebMessageAsJson(prefs::json({{L"phoneGeneration",std::to_wstring(epoch)},
-                                              {L"phoneActive",std::to_wstring(id)}}).c_str());
+// Keep Android keys in the page. Only a session-scoped serial crosses back.
+void acknowledge(ULONGLONG id,bool open){
+ if(web&&id)web->PostWebMessageAsJson(prefs::json({{L"phoneGeneration",std::to_wstring(epoch)},
+        {open?L"phoneActive":L"phoneClosed",std::to_wstring(id)}}).c_str());
 }
-
 void reset(){
+ pending.clear();
+ dismiss_phone_notice(0);
  ++epoch;
- last=active=pending=0;
- dismiss_phone_notice();
+ last=0;
 }
 unsigned generation(){return epoch;}
 bool enabled(){
@@ -71,24 +70,25 @@ bool inbox(LPCWSTR page){
 void post(ULONGLONG id,ULONGLONG sent,const wstring& app,const wstring& line){
  if(!enabled()||!background()||!fresh(sent)||!unlocked()||id<=last||
     app.empty()||!valid(app,96)||!valid(line,240)||(!line.empty()&&!prefs::on(L"phonePreview")))return;
- last=pending=id;
+ if(pending.size()>=128)return;
+ last=id;
+ pending.insert(id);
  auto session=epoch;
  // Recheck the effective permission in the top-level document asynchronously.
  // No permission prompt or profile write. Reject missing APIs and stale callbacks.
  auto hr=web->ExecuteScript(L"location.pathname==='/' && window.Notification?.permission==='denied'",
    Callback<ICoreWebView2ExecuteScriptCompletedHandler>(
   [session,id,sent,app,line](H result,LPCWSTR resultJson)->H{
-   if(session!=epoch||pending!=id)return S_OK;
-   pending=0;
+   if(session!=epoch||!pending.erase(id))return S_OK;
    if(FAILED(result)||!resultJson||wcscmp(resultJson,L"true")||!web||!enabled()||!fresh(sent)||!background()||!unlocked())return S_OK;
    LPWSTR page=nullptr;
    bool same=SUCCEEDED(web->get_Source(&page))&&inbox(page);
    CoTaskMemFree(page);
    if(!same||(!line.empty()&&!prefs::on(L"phonePreview")))return S_OK;
-   if(prefs::phoneNotice(app,line))setActive(id);
+   if(prefs::phoneNotice(app,line,false,id))acknowledge(id,true);
    return S_OK;
   }).Get());
- if(FAILED(hr))pending=0;
+ if(FAILED(hr))pending.erase(id);
 }
 bool number(const wstring& s,ULONGLONG& n){
  if(s.empty()||s.size()>15||s.find_first_not_of(L"0123456789")!=wstring::npos)return false;
@@ -105,8 +105,8 @@ void receive(LPCWSTR msg,LPCWSTR page){
  ULONGLONG id{},sent{};
  if(!std::getline(input,field,L':')||!number(field,id))return;
  if(action==L"close"&&input.eof()){
-  if(id==pending)pending=0;
-  if(id==active)dismiss_phone_notice();
+  pending.erase(id);
+  dismiss_phone_notice(id);
   return;
  }
  if(action!=L"post"||!inbox(page)||!std::getline(input,field,L':')||!number(field,sent))return;
@@ -116,7 +116,7 @@ void receive(LPCWSTR msg,LPCWSTR page){
 }
 }
 
-API void phone_notice_closed(){mirror::setActive(0);}
+API void phone_notice_closed(ULONGLONG id){mirror::acknowledge(id,false);}
 API void phone_session(UINT message,WPARAM kind){
  if(message==WM_WTSSESSION_CHANGE){
   if(kind==WTS_SESSION_LOCK)mirror::locked=true;

@@ -253,7 +253,7 @@ function durationControl(group,row,select,label){
   }
   select.value=edit.hidden?value:'custom';
   test.disabled=!edit.hidden;
-  let hint=phone?'Other phone alerts may be skipped while one is visible.':'Inbox, transfers and connection alerts.';
+  let hint=phone?'Phone alerts stack at the bottom right.':'Inbox, transfers and connection alerts.';
   if(phone&&select.disabled)hint='Enable phone notifications to change this duration.';
   if(!select.disabled&&value==='0')hint+=' Automatic updates wait until the popup closes.';
   if(!select.disabled&&(value==='0'||+value>10)&&state[phone?'phonePreview':'preview']==='1')
