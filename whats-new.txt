@@ -1,3 +1,2 @@
-Mark all as read keeps your place in Streams.
-Click the Firefox or Zen toolbar icon to open the Windows inbox. The local file count clears when the inbox is in front.
-Resumed downloads now block update restarts. Updates recover better after interruptions, and Settings reports when changes could not be saved.
+Look for the sky blue and orange Z in the Windows tray, the installer and the Firefox or Zen toolbar.
+The Z stays full size when a file count appears. Settings and menus use the new colors too.

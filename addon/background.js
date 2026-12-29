@@ -30,8 +30,7 @@ async function numberedIcon(label) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d');
-  const side = size * (label.length === 1 ? 13 : 11) / 16;
-  ctx.drawImage(logo, 0, size - side, side, side);
+  ctx.drawImage(logo, 0, 0, size, size);
   ctx.font = 'bold ' + Math.round(size * fontPercent / 100) + 'px "Segoe UI", sans-serif';
   const m = ctx.measureText(label);
   const ink = m.actualBoundingBoxRight + m.actualBoundingBoxLeft;

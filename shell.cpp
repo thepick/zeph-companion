@@ -256,8 +256,7 @@ static HICON badge(int count,int side){
   auto old=SelectObject(dc,text),oldFont=SelectObject(dc,font);
   auto large=(HICON)LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(101),IMAGE_ICON,256,256,0);
   ZeroMemory(ink,n*n*4);
-  const int logo=MulDiv(n,count<10?13:11,16);
-  DrawIconEx(dc,0,n-logo,large?large:normal,logo,logo,0,nullptr,DI_NORMAL);GdiFlush();
+  DrawIconEx(dc,0,0,large?large:normal,n,n,0,nullptr,DI_NORMAL);GdiFlush();
   if(large)DestroyIcon(large);
   for(int y=0;y<side;y++)for(int x=0;x<side;x++){
    int r=0,g=0,b=0,a=0;
@@ -312,12 +311,18 @@ static HICON badge(int count,int side){
 API BOOL tray(HWND w,int mode,int pending,LPCWSTR tip,LPCWSTR note){
  NOTIFYICONDATAW d{sizeof(d)};
  d.hWnd=w;d.uID=1;d.uFlags=NIF_MESSAGE|NIF_ICON|NIF_TIP;d.uCallbackMessage=WM_APP+2;
- auto numbered=pending&&mode!=2?badge(pending,GetSystemMetrics(SM_CXSMICON)):nullptr;
- d.hIcon=numbered?numbered:pending?marked:normal;wcsncpy_s(d.szTip,tip,_TRUNCATE);
+ // Request the pixel-fitted tray frame instead of scaling the window icon.
+ HICON trayFrame=nullptr;
+ if(mode!=NIM_DELETE){
+  const int side=GetSystemMetrics(SM_CXSMICON);
+  trayFrame=pending?badge(pending,side):(HICON)LoadImageW(GetModuleHandleW(nullptr),
+   MAKEINTRESOURCEW(101),IMAGE_ICON,side,side,0);
+ }
+ d.hIcon=trayFrame?trayFrame:pending?marked:normal;wcsncpy_s(d.szTip,tip,_TRUNCATE);
  if(note){d.uFlags|=NIF_INFO;d.dwInfoFlags=NIIF_USER|NIIF_LARGE_ICON|NIIF_RESPECT_QUIET_TIME;
  d.hBalloonIcon=normal;wcscpy_s(d.szInfoTitle,L"Zeph Companion");wcsncpy_s(d.szInfo,note,_TRUNCATE);}
  auto result=Shell_NotifyIconW(mode,&d);
- if(numbered)DestroyIcon(numbered);
+ if(trayFrame)DestroyIcon(trayFrame);
  return result;
 }
 API void popup(HWND w,HMENU menu){

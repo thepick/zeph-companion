@@ -38,7 +38,7 @@ static LRESULT CALLBACK menu_proc(HWND h,UINT m,WPARAM w,LPARAM l,UINT_PTR id,DW
      FillRgn(dc,region,active);DeleteObject(region);DeleteObject(active);
     }
     if(draw->itemState&(ODS_SELECTED|ODS_FOCUS)){
-     auto focus=CreateSolidBrush(RGB(135,189,255));
+     auto focus=CreateSolidBrush(RGB(255,137,41));
      RECT line{box.left+inset,box.bottom-3,box.right-inset,box.bottom-1};
      FillRect(dc,&line,focus);DeleteObject(focus);
     }
@@ -100,7 +100,7 @@ struct PopupStyle {
   secondary=dark?RGB(178,191,209):RGB(80,97,120);
   edge=dark?RGB(53,64,82):RGB(220,227,236);
   rail=dark?RGB(53,64,82):RGB(234,240,247);
-  accent=dark?RGB(135,189,255):RGB(21,94,198);
+  accent=dark?RGB(77,175,255):RGB(0,95,168);
   success=dark?RGB(99,219,172):RGB(8,115,87);
   check=dark?RGB(18,23,32):RGB(255,255,255);
   if(system_contrast()){

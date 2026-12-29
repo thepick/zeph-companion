@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Zeph Companion",
-  "version": "2026.12.28.938",
+  "version": "2026.12.29.1214",
   "description": "Optional for Zeph Companion Desktop. Right-click to share links, image URLs or selected text. Click the toolbar icon to open the desktop inbox. No browser login.",
   "browser_specific_settings": {
     "gecko": {

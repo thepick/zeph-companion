@@ -10,10 +10,8 @@ try {
     if($LASTEXITCODE){throw 'Menu DLL error'}
     & "$tools\cl.exe" @flags menu-host.cpp menu.res "/Fe:$stage\Menu.exe" /link /SUBSYSTEM:WINDOWS user32.lib
     if($LASTEXITCODE){throw 'Menu host error'}
-    Add-Type -AssemblyName System.Drawing
-    $icon=[Drawing.Icon]::new("$PSScriptRoot\Zeph.ico",256,256)
-    $bitmap=$icon.ToBitmap()
-    try {$bitmap.Save("$stage\Logo.png",[Drawing.Imaging.ImageFormat]::Png)} finally {$bitmap.Dispose();$icon.Dispose()}
+    # The add-on PNG is the 256 px ICO frame. Drawing.Icon can select 64 px instead.
+    Copy-Item -LiteralPath "$PSScriptRoot\addon\icon.png" -Destination "$stage\Logo.png"
     [xml]$manifest=Get-Content -LiteralPath menu.xml -Raw
     if($MenuSigner){
         $cert=Get-Item -LiteralPath "Cert:\CurrentUser\My\$MenuSigner"
