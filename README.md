@@ -18,6 +18,18 @@ I built this for my own use because I wanted to send files straight from File Ex
 
 Desktop updates are automatic by default. See the [user guide](GUIDE.md) for settings, privacy, troubleshooting, and removal, or [build from source](BUILD.md).
 
+## Why Windows 11 asks for administrator approval
+
+Only the optional **Send to Zeph** command on the main right-click menu needs administrator approval. Windows treats this [unsigned package containing executable code](https://learn.microsoft.com/en-us/windows/msix/package/unsigned-package#install-an-unsigned-package) as a system-wide installation that can affect other users. Choose **No** to use **Show more options → Send to Zeph** without installing the package. The desktop app runs under your Windows account.
+
+If you already use the main menu, update the desktop app, then go to **Settings → Advanced → Troubleshooting → Repair Send to Zeph** and select **Repair** once per PC. Approve the upgrade only where permitted. From menu version **1.0.3.0** onward, the icon comes from the desktop app. Future icon changes arrive with normal desktop updates.
+
+## Connections and privacy
+
+The Explorer command makes no network connections of its own, collects no telemetry or personal information, and keeps no file history. When you choose **Send to Zeph**, it passes the selected files to the local desktop app to prepare a draft.
+
+Companion and the optional browser add-on have no built-in analytics or telemetry. They send no usage reports or personal information to me. The desktop app connects to [Zeph](https://app.zeph.to/) for sign-in, notifications, and transfers. Update checks contact GitHub. The [user guide](GUIDE.md#support-and-privacy) explains what the app stores locally and how the browser add-on works.
+
 ## Questions or problems?
 
 Please [open an issue in this repository](https://github.com/thepick/zeph-companion/issues) for help with Companion. Leave out private files, account details, and sign-in information.

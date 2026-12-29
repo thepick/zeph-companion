@@ -57,6 +57,9 @@ API int desktop_launch(LPCWSTR exe,LPCWSTR args){
  return SUCCEEDED(hr)?1:-1;
 }
 API void verbs_changed(){SHChangeNotify(SHCNE_ASSOCCHANGED,SHCNF_IDLIST,nullptr,nullptr);}
+API void desktop_icon_changed(LPCWSTR path){
+ if(wcslen(path)<MAX_PATH)SHChangeNotify(SHCNE_UPDATEITEM,SHCNF_PATHW|SHCNF_FLUSHNOWAIT,path,nullptr);
+}
 API BOOL installed_window(HWND window,LPCWSTR expected){
  DWORD pid=0;GetWindowThreadProcessId(window,&pid);
  if(!pid||pid==GetCurrentProcessId())return false;

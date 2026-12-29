@@ -11,6 +11,7 @@ extern "C" {
     fn reg_write(key: W, name: W, value: W) -> i32;
     fn prune(key: W);
     fn verbs_changed();
+    fn desktop_icon_changed(path: W);
     fn shortcut(link: W, exe: W, action: i32) -> i32;
 }
 extern "system" {
@@ -359,6 +360,9 @@ fn upgrade() -> Res<bool> {
         drop(paused);
         let _=Command::new(exe()).arg(if hidden {"--tray"}else{"--open"}).spawn();
         return Err(error)
+    }
+    if !cfg!(qa) && replacements.iter().any(|(_,dest,_)| *dest == exe()) {
+        unsafe { desktop_icon_changed(wide(&path(&exe())).as_ptr()) }
     }
     Ok(hidden)
 }

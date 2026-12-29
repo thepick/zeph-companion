@@ -4,12 +4,20 @@
 #include <cassert>
 #include <cstdio>
 #include "selection.cpp"
+#include <shlwapi.h>
+std::wstring testLocal;
+HRESULT testFolder(REFKNOWNFOLDERID id,DWORD flags,HANDLE token,PWSTR* out){
+ assert(id==FOLDERID_LocalAppData && (flags&KF_FLAG_NO_PACKAGE_REDIRECTION) && !token);
+ return SHStrDupW(testLocal.c_str(),out);
+}
 HRESULT intercept(REFCLSID id,IUnknown*,DWORD context,REFIID iid,void** out){
  assert(id==targetId && context==CLSCTX_LOCAL_SERVER);
  return Make<Target>()->QueryInterface(iid,out);
 }
 #define CoCreateInstance intercept
+#define SHGetKnownFolderPath testFolder
 #include "menu.cpp"
+#undef SHGetKnownFolderPath
 #undef CoCreateInstance
 
 int wmain(int argc,wchar_t** argv){
@@ -19,6 +27,28 @@ int wmain(int argc,wchar_t** argv){
   for(int i=0;i<6;i++)assert(SUCCEEDED(SHParseDisplayName(argv[i+1],nullptr,&p[i],0,nullptr)));
   Module<InProc>::GetModule();
   auto cmd=Make<Command>();
+  auto icon=[&](){
+   PWSTR value=nullptr;
+   assert(cmd->GetIcon(nullptr,&value)==S_OK && value);
+   std::wstring text(value);
+   CoTaskMemFree(value);
+   return text;
+  };
+  assert(cmd->GetIcon(nullptr,nullptr)==E_POINTER);
+  testLocal=LR"(\\invalid.example\share)";
+  WCHAR module[MAX_PATH];
+  assert(GetModuleFileNameW(nullptr,module,MAX_PATH));
+  const auto fallback=std::wstring(module)+L",-101";
+  assert(icon()==fallback);
+  testLocal=std::wstring(argv[1]).substr(0,std::wstring(argv[1]).find_last_of(L'\\'));
+  auto app=testLocal+LR"(\Programs\Zeph Companion Desktop\Zeph.exe)";
+  assert(icon()==fallback);
+  assert(CreateDirectoryW((testLocal+L"\\Programs").c_str(),nullptr));
+  assert(CreateDirectoryW((testLocal+L"\\Programs\\Zeph Companion Desktop").c_str(),nullptr));
+  assert(CopyFileW(module,app.c_str(),TRUE));
+  assert(icon()==app+L",-101");
+  assert(DeleteFileW(app.c_str()) && icon()==fallback);
+  puts("Passed: desktop icon lookup, missing app and UNC fallback.");
   for(UINT n:{1u,5u,6u}){
    ComPtr<IShellItemArray> items;
    assert(SUCCEEDED(SHCreateShellItemArrayFromIDLists(n,(PCIDLIST_ABSOLUTE*)p,&items)));

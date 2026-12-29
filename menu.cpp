@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <shlobj.h>
 #include <shlwapi.h>
+#include <strsafe.h>
 #include <wrl.h>
 using namespace Microsoft::WRL;
 
@@ -15,7 +16,20 @@ class Command final : public RuntimeClass<RuntimeClassFlags<ClassicCom>,IExplore
   return SHStrDupW(L"Send to Zeph",out);
  }
  IFACEMETHODIMP GetIcon(IShellItemArray*,PWSTR* out) override{
+  if(!out)return E_POINTER;
   *out=nullptr;
+  // The desktop updater replaces Zeph.exe. Keep the package icon as a fallback.
+  PWSTR local=nullptr;
+  auto hr=SHGetKnownFolderPath(FOLDERID_LocalAppData,KF_FLAG_NO_PACKAGE_REDIRECTION|KF_FLAG_DONT_VERIFY,nullptr,&local);
+  WCHAR app[MAX_PATH];
+  bool ready=SUCCEEDED(hr)&&local&&PathGetDriveNumberW(local)>=0&&local[2]==L'\\'&&
+    SUCCEEDED(StringCchPrintfW(app,ARRAYSIZE(app),L"%s\\Programs\\Zeph Companion Desktop\\Zeph.exe",local));
+  CoTaskMemFree(local);
+  if(ready){
+   DWORD attr=GetFileAttributesW(app);
+   if(attr!=INVALID_FILE_ATTRIBUTES&&!(attr&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))&&
+      SUCCEEDED(StringCchCatW(app,ARRAYSIZE(app),L",-101")))return SHStrDupW(app,out);
+  }
   WCHAR icon[1024];
   DWORD n=GetModuleFileNameW((HMODULE)&__ImageBase,icon,ARRAYSIZE(icon));
   if(!n||n+6>ARRAYSIZE(icon))return E_FAIL;

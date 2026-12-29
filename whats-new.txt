@@ -1,2 +1,3 @@
-Look for the sky blue and orange Z in the Windows tray, the installer and the Firefox or Zen toolbar.
-The Z stays full size when a file count appears. Settings and menus use the new colors too.
+Send to Zeph can now use the desktop app icon in the Windows 11 right-click menu.
+If you already use the main menu, go to Settings > Advanced > Troubleshooting > Repair Send to Zeph and approve the menu update once per PC.
+Future icon changes arrive with desktop updates. The classic menu still works without administrator approval.

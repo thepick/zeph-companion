@@ -6,7 +6,7 @@ try {
     & "$bin\rc.exe" /nologo /fo menu.res menu.rc
     if($LASTEXITCODE){throw 'Menu icon error'}
     $flags=@('/nologo','/W4','/EHsc','/utf-8','/O1','/MT','/DUNICODE','/D_UNICODE','/std:c++17')
-    & "$tools\cl.exe" @flags /LD menu.cpp menu.res "/Fe:$stage\ZephMenu.dll" /link /DEF:menu.def /IMPLIB:menu.lib ole32.lib shlwapi.lib uuid.lib advapi32.lib runtimeobject.lib
+    & "$tools\cl.exe" @flags /LD menu.cpp menu.res "/Fe:$stage\ZephMenu.dll" /link /DEF:menu.def /IMPLIB:menu.lib ole32.lib shlwapi.lib uuid.lib advapi32.lib runtimeobject.lib shell32.lib
     if($LASTEXITCODE){throw 'Menu DLL error'}
     & "$tools\cl.exe" @flags menu-host.cpp menu.res "/Fe:$stage\Menu.exe" /link /SUBSYSTEM:WINDOWS user32.lib
     if($LASTEXITCODE){throw 'Menu host error'}
