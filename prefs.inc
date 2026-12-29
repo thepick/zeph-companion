@@ -4,18 +4,20 @@
 #include <fstream>
 #include <filesystem>
 #include <sstream>
+#include "notice-time.h"
 #include "version.h"
 extern "C" int pref_command(int id,int value);
 extern "C" int save_options(const void* bytes,size_t length);
 extern "C" int notice_monitors();
 extern "C" BOOL display_notice(HWND,LPCWSTR,LPCWSTR,int,int,int,int,int,BOOL);
+extern "C" BOOL display_phone_notice(HWND,LPCWSTR,LPCWSTR,int,int,int,int);
 API void style_frame(HWND);
 API void refresh_notice(BOOL alerts,BOOL preview);
 namespace mirror { void reset(); unsigned generation(); bool enabled(); }
 namespace prefs {
 using Values=std::map<wstring,wstring>;
 const Values defaults={
- {L"phone",L"0"},{L"phonePreview",L"0"},
+ {L"phone",L"0"},{L"phonePreview",L"0"},{L"phoneSeconds",L"5"},
  {L"updates",L"1"},{L"weekly",L"0"},{L"theme",L"0"},{L"close",L"1"},{L"front",L"1"},{L"alerts",L"1"},{L"sound",L"0"},
  {L"fullscreen",L"0"},{L"preview",L"0"},{L"badge",L"1"},{L"disconnect",L"1"},
  {L"seconds",L"5"},{L"monitor",L"0"},{L"corner",L"0"},{L"folder",L""},
@@ -43,7 +45,7 @@ bool valid(const wstring& k,const wstring& v){
  if(k==L"recipient"||k==L"last")return v.size()<=120;
  if(k==L"folder")return v.empty()||(v.size()<2048&&v.size()>2&&v[1]==L':'&&v[2]==L'\\');
  if(k==L"theme")return v==L"0"||v==L"1"||v==L"2";
- if(k==L"seconds")return v==L"0"||v==L"3"||v==L"5"||v==L"10"||v==L"15"||v==L"30";
+ if(k==L"seconds"||k==L"phoneSeconds")return notice_time::valid(v);
  if(k==L"monitor")return v.size()<=2&&std::to_wstring(_wtoi(v.c_str()))==v&&_wtoi(v.c_str())>=0;
  if(k==L"corner")return v.size()==1&&v[0]>=L'0'&&v[0]<=L'3';
  return v==L"0"||v==L"1";
@@ -61,11 +63,14 @@ void load(LPCWSTR path,LPCWSTR page){
  auto n=(int64_t)f.tellg();if(n<=0||n>32768||n%2)return;
  wstring data(n/2,0);if(!f.seekg(0).read((char*)data.data(),n))return;
  std::wistringstream stream(data);
- wstring line;
+ wstring line;bool hasPhoneTime=false;
  while(std::getline(stream,line)){
   auto p=line.find(L'=');
+  if(line.substr(0,p)==L"phoneSeconds")hasPhoneTime=true;
   if(p!=wstring::npos&&valid(line.substr(0,p),line.substr(p+1)))opt[line.substr(0,p)]=line.substr(p+1);
  }
+ // Derive the old effective time once, before either setting can change.
+ if(!hasPhoneTime)opt[L"phoneSeconds"]=notice_time::legacy_phone(opt.at(L"seconds"));
 }
 wstring quote(const wstring& s){
  wstring t=L"\"";
@@ -150,11 +155,17 @@ void set(const wstring& key,const wstring& val){
  if(key==L"weekly")pref_command(14,0);
  changed();
 }
+int noticeScreen(){
+ int monitor=_wtoi(opt[L"monitor"].c_str());
+ return monitor>notice_monitors()?0:monitor;
+}
+bool phoneNotice(const wstring& app,const wstring& line,bool test=false){
+ return display_phone_notice(mainwin,app.c_str(),line.c_str(),_wtoi(opt.at(L"phoneSeconds").c_str()),
+   noticeScreen(),on(L"sound"),test?2:on(L"fullscreen"))!=0;
+}
 bool notice(const wstring& title,const wstring& text,bool test=false,bool filename=false){
  if(!test&&!on(L"alerts"))return true;
- int monitor=_wtoi(opt[L"monitor"].c_str());
- if(monitor>notice_monitors())monitor=0;
- return display_notice(mainwin,title.c_str(),text.c_str(),_wtoi(opt[L"seconds"].c_str()),monitor,
+ return display_notice(mainwin,title.c_str(),text.c_str(),_wtoi(opt.at(L"seconds").c_str()),noticeScreen(),
     _wtoi(opt[L"corner"].c_str()),on(L"sound"),test?2:on(L"fullscreen"),filename)!=0;
 }
 void alert(LPCWSTR text){
@@ -222,6 +233,9 @@ void action(const wstring& s){
  else if(s==L"action:installUpdate"&&updateAvailable&&IsWindowVisible(wnd))pref_command(13,0);
  else if(s==L"action:folder")browse();
  else if(s==L"action:cache")clearCache();
+ else if(s==L"action:testPhone"){
+  if(!phoneNotice(L"Sample app",L"Test phone notification",true))msg(L"Could not show the phone test. Dismiss any open notification and try again.");
+ }
  else if(s==L"action:test"){if(!notice(L"Zeph Companion",L"Test notification · Nothing was sent.",true))msg(L"Windows could not show this notification.");}
  else if(s==L"action:clear"){if(pref_command(4,0))msg(L"Unread count cleared.");}
  else if(s==L"action:repair"){msg(L"Checking the Explorer command…");if(pref_command(5,0))msg(L"Send to Zeph is enabled.");snapshot();}

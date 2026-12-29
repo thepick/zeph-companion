@@ -103,5 +103,24 @@ with sync_playwright() as p:
  assert len(posts())==1
  fresh();run("ws.fire('a');render('a');Object.defineProperty(document.querySelector('p+p'),'textContent',{get(){throw Error('private preview accessed')}})")
  assert len(posts())==1 and 'PRIVATE' not in str(posts())
+ fresh()
+ run("ws.fire('held');render('held')")
+ run("chrome.webview.message({data:{phoneGeneration:'1',phoneActive:'1'}})")
+ run("const now=Date.now();Date.now=()=>now+31000;ws.fire('late');render('late')")
+ run("ws.fire('late','removed');ws.fire('held','removed')")
+ assert page.evaluate("sent.filter(s=>s==='phone:close:1:1').length")==1,'late removal lost'
+ fresh()
+ run("ws.fire('old');render('old')")
+ run("chrome.webview.message({data:{phoneGeneration:'1',phoneActive:'1'}})")
+ run("chrome.webview.message({data:{phoneGeneration:'1',phoneActive:'0'}})")
+ run("const now=Date.now();Date.now=()=>now+31000;ws.fire('old','removed')")
+ assert not page.evaluate("sent.includes('phone:close:1:1')"),'stale dismissal'
+ fresh()
+ run("""window.permissionStatus=new EventTarget();
+ Object.defineProperty(navigator,'permissions',{value:{query:async()=>permissionStatus}});
+ ws.fire('quiet');render('quiet')""")
+ run("chrome.webview.message({data:{phoneGeneration:'1',phoneActive:'1'}})")
+ run("Object.defineProperty(Notification,'permission',{value:'granted'});permissionStatus.dispatchEvent(new Event('change'))")
+ assert page.evaluate("sent.includes('phone:reset:1')"),'held alert survived permission change on quiet page'
  print('PASS mirror matching, redaction, permissions, stale sessions and ambiguity')
  b.close()

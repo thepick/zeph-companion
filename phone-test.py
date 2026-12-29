@@ -147,6 +147,54 @@ try:
  assert count.read_text()=='7'
  assert 'PRIVATE' not in pref.read_text(encoding='utf-16-le')
  print('PASS accessibility, failed disable and reset, lock suppression, burst timeout, updater idle and badge isolation',flush=True)
+ # Keep the legacy seconds=0 migration/burst test above intact. Exercise the
+ # independent regular and phone timers in fresh isolated-profile launches.
+ def restart_timers(phone_seconds,other_seconds=4):
+  global h,p
+  signal(h,9)
+  assert p.wait(15)==0
+  lines=['theme=1',f'seconds={other_seconds}','corner=3','phone=1',
+         'updates=0','fullscreen=1']
+  if phone_seconds is not None:lines.append(f'phoneSeconds={phone_seconds}')
+  pref.write_text('\n'.join(lines)+'\n',encoding='utf-16-le',newline='\n')
+  p=sp.Popen([app,'--tray'])
+  h=wait(getwindow)
+  wait(lambda:any(t in w.GetWindowText(h) for t in ('Inbox open','qa:options')),45)
+  assert not w.IsWindowVisible(h)
+  time.sleep(.5)
+ def expiry(seconds):
+  started=time.monotonic()
+  wait(lambda:not notice(),seconds+3)
+  elapsed=time.monotonic()-started
+  assert seconds-.45<=elapsed<=seconds+1.2,(seconds,elapsed)
+  print(f'PASS {seconds}s timer measured {elapsed:.2f}s after detection',flush=True)
+ restart_timers(2)
+ assert 'phoneSeconds=2' in pref.read_text(encoding='utf-16-le').splitlines()
+ post();expiry(2)
+ # The existing seconds preference continues to time ordinary notices.
+ signal(h,79)
+ regular=wait(notice)
+ expiry(4)
+ # A regular notice takes priority over an active phone notice.
+ phone_notice=post()
+ signal(h,79)
+ regular=wait(lambda:notice() if notice()!=phone_notice else None)
+ assert 'new file' in w.GetWindowText(regular)
+ assert not w.IsWindow(phone_notice)
+ wait(lambda:not notice(),5)
+ for duration in (1,3,5,10,15,30,60):
+  restart_timers(duration)
+  post();expiry(duration)
+ restart_timers(300)
+ a=post();time.sleep(12)
+ assert notice()==a
+ signal(h,86);closed()
+ # Zero is phone-specific and means the phone notice lasts until matching removal.
+ restart_timers(0)
+ a=post();time.sleep(31)
+ assert notice()==a
+ signal(h,86);closed()
+ print('PASS presets, custom timers, 300s early dismissal, indefinite phone removal and popup preemption',flush=True)
 finally:
  if 'h' in globals() and w.IsWindow(h):signal(h,9);p.wait(15)
  if page.exists():page.unlink()

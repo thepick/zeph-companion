@@ -26,7 +26,7 @@ h2{font-size:14px;font-weight:650;margin:22px 0 9px 2px}
 @media(max-width:760px){#whatsNew{padding:0 12px 12px}}
 .row svg,nav svg{color:var(--accent)}nav button[aria-current] svg{color:var(--tangerine)}
 .copy{min-width:0;flex:1}.name{font-size:14px;font-weight:600}.desc{font-size:12.5px;line-height:1.45;color:var(--muted);margin-top:3px;overflow-wrap:anywhere;user-select:text}
-.row:has(:disabled) .name{color:var(--muted)}:disabled{cursor:default;opacity:.56}
+.row:has(:disabled:not(#test,#testPhone)) .name{color:var(--muted)}:disabled{cursor:default;opacity:.56}
 .control,select{flex:none;width:156px;min-height:33px;min-width:0;padding:6px 10px;border:1px solid var(--outline);border-radius:var(--control-radius);background:var(--control);font-size:13px;font-weight:500}
 .control{color:var(--accent)}.control.ready{background:var(--on);color:white;border-color:var(--on)}.control:hover,select:hover:enabled{border-color:var(--accent)}.danger{color:var(--danger)}select{padding-right:5px}
 input[type=checkbox]{appearance:none;position:relative;flex:none;width:42px;height:23px;border-radius:20px;background:transparent;border:1.5px solid var(--track);margin:0;cursor:pointer}
@@ -38,7 +38,25 @@ input:checked{background:var(--on);border-color:var(--on)}input:checked:before{l
 main:has(#save.error){scroll-padding-top:calc(86px + 25vh)}header:has(.error){flex-wrap:wrap;gap:4px}header:has(.error) h1{flex:1}#save.error{order:2;width:100%;text-align:left;max-height:25vh;overflow:auto}
 #support{display:none}.chooser{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end;padding:12px 17px;border-top:1px solid var(--line)}
 .chooser[hidden]{display:none}.chooser .control{flex:1;max-width:156px;min-width:110px}
+.timing{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.timing button,.durationEdit button{width:auto;min-width:84px}
+.durationEdit:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:0 17px 14px}
+.durationEdit+.row{border-top:1px solid var(--line)}
+.durationEdit label{font-size:13px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.durationEdit input{width:70px;min-width:0;color:var(--fg);font:inherit}
+.durationEdit .warning{width:100%;text-align:right;font-size:13px}
+.durationEdit .warning:empty{display:none}
+@container (max-width:510px){
+ .row:has(.timing){flex-wrap:wrap}
+ .row:has(.timing) .copy{flex-basis:calc(100% - 40px)}
+ .timing{width:100%}
+ .row .timing select{flex:1}
+ .row .timing button{width:auto}
+ .durationEdit:not([hidden]){padding:0 12px 12px}
+}
 @container (max-width:390px){
+ .durationEdit label{width:100%;justify-content:flex-end}
+ .durationEdit input{width:176px;max-width:100%}
  .row:has(select),.row:has(.control){flex-wrap:wrap}
  .row:has(select) .copy,.row:has(.control) .copy{flex-basis:100%}
  .row select,.row .control{width:100%}
@@ -81,6 +99,9 @@ const icons={
 };
 function glyph(k){
  return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[k]+'"/></svg>'}
+const presets=new Map([['3','3 seconds'],['5','5 seconds'],['10','10 seconds'],['15','15 seconds'],
+ ['30','30 seconds'],['60','1 minute'],['0','Until dismissed']]);
+const durationLabel=value=>presets.get(value)||(value==='1'?'1 second':value+' seconds');
 const pages=[
  ['General','general',[
  ['Startup and behavior',[
@@ -98,15 +119,15 @@ const pages=[
  ['sound','sound','Play a sound',''],
  ['fullscreen','focus','Show over full-screen apps',''],
  ['preview','preview','Show filenames in notifications','Include filenames when Zeph makes them available.'],
- ['phone','bell','Phone notifications','Keep the inbox open in the background and block Zeph web notifications in Companion. Alerts appear at bottom right for up to 10 seconds.'],
+ ['phone','bell','Phone notifications','Keep the inbox in the background and block Zeph web notifications in Companion. Phone alerts appear at bottom right.'],
  ['phonePreview','preview','Show message previews','May reveal private messages, names, or codes. Off by default.'],
  ['badge','badge','Show unread file count','Show the tray count even when desktop alerts are off.'],
  ['disconnect','link','Notify when disconnected','Alert me if Zeph goes offline or needs sign-in.']]],
  ['Placement and timing',[
- ['seconds','clock','Hide after','',{'3':'3 seconds','5':'5 seconds','10':'10 seconds','15':'15 seconds','30':'30 seconds','0':'Until dismissed'}],
+ ['phoneSeconds','clock','Phone notification duration','',presets],
+ ['seconds','clock','Other notification duration','',presets],
  ['monitor','general','Screen','',[]],
- ['corner','focus','Position','',['Bottom right','Bottom left','Top right','Top left']],
- ['test','bell','Test notification','Show a sample without sending anything.','Show test']]]]],
+ ['corner','focus','Position','Applies to other notifications.',['Bottom right','Bottom left','Top right','Top left']]]]]],
  ['File transfers','files',[
  ['Receiving',[
  ['feedImages','photo','Show images in the feed','Preview pictures when available, even with automatic downloads off.'],
@@ -140,6 +161,7 @@ let state={},active=-1,saveTimer;
 const defaultStatus='Changes save automatically';
 function feedback(text=defaultStatus,kind=''){
  clearTimeout(saveTimer);
+ if(!kind&&$('.durationEdit:not([hidden])'))text='Select Save to apply a custom time';
  const status=$('#save');
  status.className=kind;status.textContent=text;
  $('#dismiss').hidden=kind!=='error';
@@ -147,6 +169,7 @@ function feedback(text=defaultStatus,kind=''){
 }
 $('#dismiss').onclick=()=>{feedback();$('nav [aria-current]').focus()};
 function saveError(id){
+ document.getElementById(id)?.retryDuration?.();
  const spec=pages.flatMap(p=>p[2].flatMap(group=>group[1])).find(row=>row[0]===id);
  const restored=state[id];
  let value=restored;
@@ -154,7 +177,7 @@ function saveError(id){
  else if(id==='monitor')value=restored==='0'?'Primary screen':'Screen '+restored;
  else if(Array.isArray(spec[4]))value=spec[4][Number(restored)];
  else if(id==='recipient')value=restored||'Ask each time';
- else if(id==='seconds')value=spec[4][restored];
+ else if(spec[4]===presets)value=durationLabel(restored);
  feedback('Could not save “'+(spec?.[2]||'setting')+'”. '+(value?'Current value is “'+value+'”. ':'')+'Try again.','error');
 }
 function addonOptions(group,toggle){
@@ -169,6 +192,75 @@ function addonOptions(group,toggle){
  group.append(box);
 }
 function post(s){host.postMessage(s)}
+function durationControl(group,row,select,label){
+ const id=select.id,phone=id==='phoneSeconds';
+ const controls=document.createElement('div');
+ controls.className='timing';
+ const test=document.createElement('button');
+ test.className='control';test.id=phone?'testPhone':'test';test.textContent='Show test';
+ test.setAttribute('aria-label',phone?'Show test phone notification':'Show test for other notifications');
+ test.onclick=()=>post('action:'+test.id);
+ controls.append(select,test);row.append(controls);
+ const edit=document.createElement('div');
+ edit.className='durationEdit';edit.hidden=true;
+ edit.innerHTML='<label>Seconds (1–300) <input class="control" type="text" inputmode="numeric" autocomplete="off"></label>'+
+  '<button class="control ready">Save</button><button class="control">Cancel</button><div class="warning" role="alert"></div>';
+ group.append(edit);
+ const input=edit.querySelector('input'),error=edit.querySelector('.warning');
+ input.id=id+'Value';input.setAttribute('aria-label',label+' in seconds, 1 to 300');
+ error.id=id+'Error';input.setAttribute('aria-describedby',error.id);
+ const [save,cancel]=edit.querySelectorAll('button');
+ for(const b of [save,cancel])b.setAttribute('aria-label',b.textContent+' '+label.toLowerCase());
+ let attempted,retry;
+ select.retryDuration=()=>{retry=attempted};
+ function finish(value){
+  edit.hidden=true;
+  retry=undefined;
+  attempted=select.value==='custom'?value:undefined;
+  feedback();
+  if(value!==undefined){state[id]=value;post('set:'+id+':'+value)}
+  sync();select.focus();
+ }
+ function clearError(){error.textContent='';input.removeAttribute('aria-invalid')}
+ input.oninput=clearError;
+ save.onclick=()=>{
+  const v=input.value.trim();
+  if(!/^[1-9]\d{0,2}$/.test(v)||Number(v)>300){
+   error.textContent='Enter a whole number from 1 to 300.';
+   input.setAttribute('aria-invalid','true');input.focus();return;
+  }
+  finish(v);
+ };
+ cancel.onclick=()=>finish();
+ edit.onkeydown=e=>{
+  if(e.key==='Escape'){e.stopPropagation();e.preventDefault();finish()}
+  if(e.key==='Enter'&&e.target===input){e.preventDefault();save.click()}
+ };
+ select.onchange=()=>{
+  if(select.value!=='custom'){finish(select.value);return}
+  input.value=retry??(state[id]==='0'?'':state[id]);
+  clearError();edit.hidden=false;test.disabled=true;feedback();input.focus();input.select();
+ };
+ select.refresh=()=>{
+  const value=state[id]??'5';
+  if(select.disabled)edit.hidden=true;
+  if(select.dataset.saved!==value){
+   select.dataset.saved=value;
+   const list=[...presets];
+   if(!presets.has(value))list.push([value,durationLabel(value)]);
+   list.push(['custom','Custom…']);
+   select.replaceChildren(...list.map(([v,t])=>new Option(t,v)));
+  }
+  select.value=edit.hidden?value:'custom';
+  test.disabled=!edit.hidden;
+  let hint=phone?'Other phone alerts may be skipped while one is visible.':'Inbox, transfers and connection alerts.';
+  if(phone&&select.disabled)hint='Enable phone notifications to change this duration.';
+  if(!select.disabled&&value==='0')hint+=' Automatic updates wait until the popup closes.';
+  if(!select.disabled&&(value==='0'||+value>10)&&state[phone?'phonePreview':'preview']==='1')
+   hint+=phone?' Message previews stay visible that long.':' Filenames stay visible that long.';
+  $('#hint-'+id).textContent=hint;
+ };
+}
 function selectPage(i){
  active=i;
  document.querySelectorAll('nav button').forEach((b,j)=>{if(i===j)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
@@ -186,6 +278,7 @@ function selectPage(i){
    row.querySelector('.desc').id='hint-'+id;
    c.setAttribute('aria-describedby','hint-'+id);
    if(!button)c.setAttribute('aria-label',label);
+   if(options===presets){group.append(row);durationControl(group,row,c,label);continue}
    if(button){c.className='control'+(id==='reset'?' danger':'');c.textContent=options;c.onclick=()=>post('action:'+id)}
    else{
     if(!options){c.type='checkbox';c.setAttribute('role','switch')}
@@ -220,11 +313,12 @@ function sync(){
  const choices=[['','Ask each time'],...(s.devices||[]).map(x=>[x,x])];
  if(s.recipient&&!s.devices?.includes(s.recipient))choices.push([s.recipient,'Unavailable']);
  update('recipient',choices);
- for(const c of document.querySelectorAll('input,select')){
-  if(c.type==='checkbox')c.checked=s[c.id]==='1';else c.value=s[c.id]??'0';
+ for(const c of document.querySelectorAll('input[type=checkbox],select')){
+  if(c.type==='checkbox')c.checked=s[c.id]==='1';else if(!c.refresh)c.value=s[c.id]??'0';
   c.disabled=(c.id==='weekly'&&s.updates==='0')||(c.id==='open'&&s.start!=='1')||(c.id==='recipient'&&s.remember==='1')||
-   (['sound','fullscreen','preview','phone','phonePreview','disconnect','seconds','monitor','corner','complete'].includes(c.id)&&s.alerts!=='1')||
-   (c.id==='phonePreview'&&s.phone!=='1');
+   (['sound','fullscreen','preview','phone','phonePreview','disconnect','seconds','phoneSeconds','monitor','corner','complete'].includes(c.id)&&s.alerts!=='1')||
+   (['phonePreview','phoneSeconds'].includes(c.id)&&s.phone!=='1');
+  c.refresh?.();
  }
  const desc=(id,t)=>{const c=$('#'+id);if(c)c.parentNode.querySelector('.desc').textContent=t};
  const unavailable=s.recipient&&!s.devices?.includes(s.recipient);
@@ -267,6 +361,7 @@ function sync(){
   if(hint.textContent!==line)hint.textContent=line;
  }
  desc('folder',s.folder||'Windows Downloads');desc('device',s.device||'View this PC’s name in Zeph.');
+ if(!$('#save').className)feedback();
  const missingLast=s.remember==='1'&&s.last&&!s.devices?.includes(s.last);
  desc('remember',s.remember==='1'?(s.last?(missingLast?'Unavailable — ':'Last choice — ')+s.last:'Choose a device in your next file draft.'):'Use the last device you selected instead.');
  $('#hint-remember')?.classList.toggle('warning',!!missingLast);

@@ -334,7 +334,7 @@ unsafe fn dispatch(w: usize, id: usize) -> Res<()> {
   10=>{if dialog("Open Zeph in your default browser? This is a separate session. Signing in there won’t connect the desktop app or enable tray alerts.",0x24)==6{open("https://app.zeph.to/")}},
   #[cfg(qa)] 71=>simulate(),
   #[cfg(qa)] 73=>simulated_inbox(),
-  #[cfg(qa)] 74..=89=>test_panel(id as i32),
+  #[cfg(qa)] 74..=92=>test_panel(id as i32),
 
   _=>{}
  }

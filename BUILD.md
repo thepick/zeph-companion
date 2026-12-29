@@ -10,6 +10,8 @@ The local WebView2 settings page is embedded from settings.html. The C++ bridge 
 
 ## Tests
 
+For notification timing, run **python -X utf8 ui-test.py** and **python -X utf8 layout-test.py**. With **.\build.ps1 -QA**, run **python -X utf8 duration-test.py**, **python -X utf8 phone-test.py** and **python -X utf8 notification-test.py** one at a time. The first checks migration, blocked writes, sample popups, restart and reset. The phone test times real Windows popups through the one-minute preset, closes a five-minute popup early and checks Android dismissal after the duplicate filter expires. Allow several minutes for these tests.
+
 For the Android mirror trial, run **node --test watch.test.cjs** and **python -X utf8 mirror-test.py**. The latter uses Playwright and Edge with synthetic events, markup and React keys. Run **python -X utf8 phone-test.py** separately after **.\build.ps1 -QA**. This uses a temporary local fixture and a notification block in the isolated Trial WebView2 profile. Keep other QA sessions closed. Never put test files in the installed profile. A simulated pass cannot establish that a particular Android client and the current Zeph site deliver matching events.
 
 Run **python -X utf8 history-test.py** with Playwright and Edge to test post removal, confirmation, local persistence and partial failures against an offline fixture. Never test deletion on real inbox contents.

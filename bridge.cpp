@@ -81,6 +81,19 @@ static H start_phone_fixture(){
   }).Get());
 }
 API void test_panel(int id){
+ if(id>=90&&id<=92&&prefs::ready&&prefs::ui){
+  // Drive the embedded settings controls, including their real save path.
+  const wchar_t* command=id==90?LR"JS((()=>{
+   document.querySelectorAll('nav button')[1].click();
+   for(const [key,value] of [['phoneSeconds','2'],['seconds','4']]){
+    const select=document.getElementById(key);
+    select.value='custom';select.dispatchEvent(new Event('change'));
+    const input=document.getElementById(key+'Value');
+    input.value=value;input.closest('.durationEdit').querySelector('button').click();
+   }
+  })())JS":id==91?L"document.getElementById('testPhone').click()":L"document.getElementById('test').click()";
+  prefs::ui->ExecuteScript(command,nullptr);
+ }
  if(id>=85&&id<=89&&web&&phone_fixture()){
   if(id==87)prefs::set(L"phonePreview",prefs::on(L"phonePreview")?L"0":L"1");
   else if(id==88)prefs::set(L"phone",prefs::on(L"phone")?L"0":L"1");

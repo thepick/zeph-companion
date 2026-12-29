@@ -2,13 +2,21 @@
 // session safety, and display. A phone event can never perform an inbox action.
 #include <wtsapi32.h>
 #pragma comment(lib,"wtsapi32.lib")
-API BOOL display_phone_notice(HWND,LPCWSTR,LPCWSTR,int,int,int,int);
 API void dismiss_phone_notice();
 
 namespace mirror {
 unsigned epoch=1;
 ULONGLONG last=0,active=0,pending=0;
 bool registered=false,paused=false,locked=false;
+
+// Acknowledge only a popup Windows actually displayed. The page keeps its
+// removal key locally, even after the short duplicate filter expires.
+void setActive(ULONGLONG id){
+ if(active==id)return;
+ active=id;
+ if(web)web->PostWebMessageAsJson(prefs::json({{L"phoneGeneration",std::to_wstring(epoch)},
+                                              {L"phoneActive",std::to_wstring(id)}}).c_str());
+}
 
 void reset(){
  ++epoch;
@@ -77,10 +85,7 @@ void post(ULONGLONG id,ULONGLONG sent,const wstring& app,const wstring& line){
    bool same=SUCCEEDED(web->get_Source(&page))&&inbox(page);
    CoTaskMemFree(page);
    if(!same||(!line.empty()&&!prefs::on(L"phonePreview")))return S_OK;
-   int screen=_wtoi(prefs::opt.at(L"monitor").c_str());
-   if(screen>notice_monitors())screen=0;
-   if(display_phone_notice(mainwin,app.c_str(),line.c_str(),_wtoi(prefs::opt.at(L"seconds").c_str()),
-      screen,prefs::on(L"sound"),prefs::on(L"fullscreen")))active=id;
+   if(prefs::phoneNotice(app,line))setActive(id);
    return S_OK;
   }).Get());
  if(FAILED(hr))pending=0;
@@ -101,7 +106,7 @@ void receive(LPCWSTR msg,LPCWSTR page){
  if(!std::getline(input,field,L':')||!number(field,id))return;
  if(action==L"close"&&input.eof()){
   if(id==pending)pending=0;
-  if(id==active){active=0;dismiss_phone_notice();}
+  if(id==active)dismiss_phone_notice();
   return;
  }
  if(action!=L"post"||!inbox(page)||!std::getline(input,field,L':')||!number(field,sent))return;
@@ -111,6 +116,7 @@ void receive(LPCWSTR msg,LPCWSTR page){
 }
 }
 
+API void phone_notice_closed(){mirror::setActive(0);}
 API void phone_session(UINT message,WPARAM kind){
  if(message==WM_WTSSESSION_CHANGE){
   if(kind==WTS_SESSION_LOCK)mirror::locked=true;

@@ -70,6 +70,10 @@
         replaceView(new URL('/',location.origin));
       return;
     }
+    if(typeof e.data?.phoneActive==='string'){
+      if(options.phoneGeneration===e.data.phoneGeneration)phone.displayed(e.data.phoneActive);
+      return;
+    }
     if(e.data?.zephPrefs!=='1')return;
     if(options.phoneGeneration!==e.data.phoneGeneration)phone.clear();
     options=e.data;applyAppearance();
@@ -1225,11 +1229,41 @@
   const phone=(()=>{
     const banner='div.mx-5.mb-2.flex.items-center.gap-3.border';
     const lifetime=4000, recent=new Map();
-    let pending,serial=0,expiry,cleanup;
+    let pending,active,serial=0,expiry,cleanup;
+    function forgetActive(){
+      if(active?.permission)active.permission.removeEventListener('change',sync);
+      clearInterval(active?.fallback);
+      active=undefined;
+    }
+    async function watchPermission(item){
+      // A persistent popup can outlast all DOM activity. Querying never prompts.
+      try{
+        const permission=await navigator.permissions.query({name:'notifications'});
+        if(item!==active)return;
+        permission.addEventListener('change',sync);
+        item.permission=permission;
+      }catch{
+        if(item!==active)return;
+        item.fallback=setInterval(sync,1000);
+      }
+      sync();
+    }
+    function displayed(id){
+      if(id==='0'){forgetActive();return}
+      for(const [key,item] of recent){
+        if(item.sent&&String(item.id)===id){
+          forgetActive();
+          active={key,id};
+          watchPermission(active);
+          return;
+        }
+      }
+    }
     function cancel(){clearTimeout(expiry);pending=undefined}
     function clear(notify=false){
       cancel();clearTimeout(cleanup);
-      if(notify&&recent.size)emit('phone:reset:'+options.phoneGeneration);
+      if(notify&&(active||recent.size))emit('phone:reset:'+options.phoneGeneration);
+      forgetActive();
       recent.clear();
     }
     function allowed(ws){
@@ -1249,26 +1283,29 @@
       const previous=recent.get(key);
       if(data.action==='removed'){
         if(pending?.key===key)cancel();
-        if(previous?.sent)emit('phone:close:'+options.phoneGeneration+':'+previous.id);
+        const id=active?.key===key?active.id:previous?.sent?previous.id:null;
+        if(id)emit('phone:close:'+options.phoneGeneration+':'+id);
+        if(active?.key===key)forgetActive();
         // A completed post can be reused after removal. Keep canceled keys
         // quarantined because late decryption could look like a new post.
         if(previous?.sent)recent.delete(key);
         return;
       }
-      if(data.action!=='posted'||!allowed(ws))return;
+      if(data.action!=='posted'||!allowed(ws)||active?.key===key)return;
       const overlap=!!pending;
       cancel();
       if(previous||recent.size>=128)return;
       const item={id:++serial,time:now,sent:false};
       recent.set(key,item);
       clearTimeout(cleanup);
-      cleanup=setTimeout(()=>clear(),30000);
+      // The one visible notification can outlive this deduplication window.
+      cleanup=setTimeout(()=>recent.clear(),30000);
       if(overlap)return;
       pending={ws,key,item,old:new Set(document.querySelectorAll(banner+','+selector))};
       expiry=setTimeout(cancel,lifetime);
     }
     function sync(){
-      if(!recent.size)return;
+      if(!recent.size&&!active)return;
       if(!inbox()||window.Notification?.permission!=='denied'){clear(true);return}
       if(!pending)return;
       const {ws,key,item,old}=pending;
@@ -1302,7 +1339,7 @@
     }
     addEventListener('pagehide',()=>clear(true));
     addEventListener('popstate',()=>clear(true));
-    return {event,sync,clear};
+    return {event,sync,clear,displayed};
   })();
   // Encrypted toasts omit the attachment count. Observe the same incoming
   // event as the Zeph inbox. This creates no new socket.

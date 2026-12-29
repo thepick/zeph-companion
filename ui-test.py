@@ -1,13 +1,62 @@
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from settings_fixture import settings_fixture
 with sync_playwright() as pw:
- b=pw.chromium.launch(executable_path=r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe',headless=True)
- page=b.new_page(viewport={"width":940,"height":705})
- errors=[]
- page.on("pageerror", lambda error: errors.append(str(error)))
- page.add_init_script("""let s={dark:'0',version:'2026.12.27.1820',online:'1',status:'Connected',device:'Home PC',devices:['Android Phone','Office PC'],screens:2,folder:'C:\\\\Users\\\\Example\\\\Downloads',start:'1',close:'1',front:'1',open:'0',menu:'1',theme:'0',alerts:'1',preview:'0',phone:'0',phonePreview:'0',seconds:'5',badge:'1',disconnect:'1',rename:'1',feedImages:'1',auto:'0',highlight:'1',complete:'1',recipient:''};
- window.fixture=s; window.chrome.webview={addEventListener(k,fn){this.fn=fn},postMessage(m){let [mode,k,v]=m.split(':');if(mode==='set'){s[k]=v;if(k==='theme')s.dark=v==='2'?'1':'0';s.saved=true}this.fn({data:{...s}})}}""")
- page.goto(Path('settings.html').resolve().as_uri())
+ b,page,errors=settings_fixture(pw)
+ page.evaluate("""() => {
+  window.sent=[];
+  const send=chrome.webview.postMessage.bind(chrome.webview);
+  chrome.webview.postMessage=m=>{sent.push(m);send(m)};
+ }""")
+ page.locator('nav button').nth(1).click()
+ page.locator('#phone').check()
+ for key,other,test in [('seconds','phoneSeconds','test'),('phoneSeconds','seconds','testPhone')]:
+  control=page.locator('#'+key)
+  number=page.locator('#'+key+'Value')
+  action=page.locator('#'+test)
+  for preset in ['3','5','10','15','30','60','0']:
+   control.select_option(preset)
+   assert control.input_value()==preset and page.evaluate('k=>fixture[k]',key)==preset
+   assert page.locator('#'+other).input_value()=='5'
+  assert 'updates' in page.locator('#hint-'+key).inner_text()
+  control.select_option('custom')
+  assert number.is_visible() and action.is_disabled()
+  for invalid in ('','0','-1','1.5','1e2','301','999999'):
+   number.fill(invalid)
+   number.press('Enter')
+   assert number.get_attribute('aria-invalid')=='true'
+   assert page.evaluate('k=>fixture[k]',key)=='0'
+  number.press('Escape')
+  assert control.input_value()=='0' and not number.is_visible()
+  for valid in ('1','300','47'):
+   control.select_option('custom')
+   number.fill(valid)
+   page.evaluate("chrome.webview.fn({data:{...fixture,saved:false}})")
+   assert number.input_value()==valid
+   number.press('Enter')
+   assert control.input_value()==valid and page.evaluate('k=>fixture[k]',key)==valid
+  action.click()
+  assert page.evaluate('sent.at(-1)')=='action:'+test
+  control.select_option('custom')
+  number.fill('125')
+  number.locator('../..').get_by_text('Cancel',exact=True).click()
+  assert control.input_value()=='47'
+  page.evaluate("""() => {window.goodSend=chrome.webview.postMessage;chrome.webview.postMessage=m=>{
+   chrome.webview.fn({data:{...fixture,saved:false}});chrome.webview.fn({data:{failed:m.split(':')[1]}})
+  }}""")
+  control.select_option('15')
+  assert control.input_value()=='47' and '47 seconds' in page.locator('#save').inner_text()
+  control.select_option('custom')
+  number.fill('123')
+  number.press('Enter')
+  assert control.input_value()=='47'
+  control.select_option('custom')
+  assert number.input_value()=='123'
+  number.press('Escape')
+  page.evaluate("() => { chrome.webview.postMessage=goodSend }")
+  control.select_option('5')
+ page.locator('#phone').uncheck()
+ print('PASS separate presets, custom validation, cancel, refresh, sample actions and failed saves',flush=True)
  for w,h in [(940,705),(640,510),(520,460)]:
   page.set_viewport_size({'width':w,'height':h})
   for i in range(4):
@@ -106,13 +155,24 @@ with sync_playwright() as pw:
     phone_preview=page.locator('#phonePreview')
     assert not phone.is_checked() and not phone_preview.is_checked()
     assert 'web notifications' in page.locator('#hint-phone').inner_text().lower()
-    assert '10 seconds' in page.locator('#hint-phone').inner_text().lower()
+    assert '10 seconds' not in page.locator('#hint-phone').inner_text().lower()
+    assert page.locator('#phoneSeconds').is_disabled()
     assert 'background' in page.locator('#hint-phone').inner_text().lower()
     assert 'inbox' in page.locator('#hint-phone').inner_text().lower()
     assert 'bottom right' in page.locator('#hint-phone').inner_text().lower()
     assert 'private' in page.locator('#hint-phonePreview').inner_text().lower()
     assert phone_preview.is_disabled()
     phone.check()
+    assert page.locator('#phoneSeconds').is_enabled()
+    page.locator('#phoneSeconds').select_option('custom')
+    page.locator('#phoneSecondsValue').fill('42')
+    page.locator('#phoneSecondsValue').locator('../..').get_by_text('Save',exact=True).click()
+    page.locator('#seconds').select_option('0')
+    page.locator('#seconds').evaluate("e=>e.closest('.group').scrollIntoView({block:'end'})")
+    page.screenshot(path=f'timing-{w}.png')
+    assert not page.evaluate("Array.from(document.querySelectorAll('.timing, .row')).some(e=>e.scrollWidth>e.clientWidth)")
+    page.locator('#seconds').select_option('5')
+    page.locator('#phoneSeconds').select_option('5')
     phone_preview.check()
     assert phone_preview.is_checked() and page.evaluate("fixture.phonePreview")=='1'
     phone.uncheck()

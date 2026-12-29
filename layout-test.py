@@ -1,11 +1,11 @@
-from pathlib import Path
-import json,re
-src=Path('ui-test.py').read_text(encoding='utf8').split(' for w,h in')[0].replace("let s={","let s=window.auditSeed={")
-exec(src+"""
+from playwright.sync_api import sync_playwright
+from settings_fixture import settings_fixture
+with sync_playwright() as pw:
+ b,page,errors=settings_fixture(pw)
  def call(x): return page.evaluate(x)
  def sel(i):page.locator('nav button').nth(i).click()
  def frame(w,h):page.set_viewport_size(dict(width=w,height=h))
- def update(o):page.evaluate('o=>chrome.webview.fn({data:{...auditSeed,saved:false,...o}})',o)
+ def update(o):page.evaluate('o=>chrome.webview.fn({data:{...fixture,saved:false,...o}})',o)
  dest='Teaching computer – shared library 03'
  for w in [320,332,385,400,435,520,565,566,590,640,760,761,940,1300]:
   frame(w,540)
@@ -24,6 +24,7 @@ exec(src+"""
       let c=row.lastElementChild;rights.add(rect(c).right);
       if(row.scrollWidth>row.clientWidth)problems.push(c.id+' overflow');
       if(c.tagName==='BUTTON'&&c.ariaLabel&&!c.ariaLabel.includes(c.textContent))problems.push(c.id+' label');
+      if(c.classList.contains('timing'))c=c.querySelector('select');
       if(c.tagName==='SELECT'&&c.id!=='recipient'){
        let ctx=document.createElement('canvas').getContext('2d'),s=getComputedStyle(c);
        ctx.font=s.fontWeight+' '+s.fontSize+' '+s.fontFamily;
@@ -93,5 +94,3 @@ exec(src+"""
  assert not errors,errors
  print('Save rollback, visibility, disabled hints, browser setup and motion passed')
  b.close()
-""")
-

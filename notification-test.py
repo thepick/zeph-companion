@@ -42,9 +42,12 @@ def exercise(seconds):
  $n.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()""")
   time.sleep(.5)
   def sample(cmd=80):
-   signal(h,cmd)
+   # Wait for the QA command to finish replacing any existing popup before
+   # handing its HWND to the out-of-process accessibility probe.
+   w.SendMessageTimeout(h,273,cmd,0,2,5000)
    a=wait(lambda:forproc(p.pid,'ZephCompanionNoticeWindow'))
    assert w.GetForegroundWindow()!=a and 'School-trip' not in w.GetWindowText(a)
+   assert ('Download complete' if cmd==80 else '1 new file') in w.GetWindowText(a)
    return a
   def change(label,k,v):
    assert not uia(panel,"$x=Find-UIItem '"+label+"' 'Button';if($x.GetSupportedPatterns().ProgrammaticName -contains 'TogglePatternIdentifiers.Pattern'){$x.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()}else{$x.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()}")

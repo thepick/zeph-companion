@@ -80,6 +80,14 @@ Automatic downloads and filename previews start off. Automatic downloads work wh
 
 **Ask each time** adds a reminder to check the destination on Explorer drafts. Zeph may still have **All Devices** selected. A preferred device is selected only if its name matches exactly one available choice. **Remember last destination** uses your last manual device selection while enabled. Always check the destination and press **Send** yourself.
 
+## How long notifications stay on screen
+
+Open **Settings → Notifications → Placement and timing**. Set **Phone notification duration** for Android popups and **Other notification duration** for inbox, transfer and connection alerts. Turn on phone notifications to change their duration. **Show test** displays a sample with no personal content. Dismiss one sample before trying the next.
+
+Choose **3, 5, 10, 15 or 30 seconds**, **1 minute**, **Custom…** or **Until dismissed**. For a custom time, enter a whole number from 1 to 300 seconds and select **Save**. **Cancel** or **Esc** discards the edit. Changes apply to the next popup. Both durations default to 5 seconds. On upgrade, other alerts keep their old duration. Phone alerts start with the time they previously used, including 10 seconds if the old setting was longer or indefinite.
+
+**Until dismissed** turns off the timer. A new inbox or transfer alert can still replace a popup. Automatic updates wait for the popup to close. Message previews and filenames can remain visible, so turn off previews if you share your screen.
+
 ## Android phone notifications (experimental)
 
 Starting with Windows version **2026.12.29.1947**, you can show notifications from your Android phone without installing a browser extension.
@@ -91,7 +99,7 @@ Starting with Windows version **2026.12.29.1947**, you can show notifications fr
 
 The phone popup shows the app name at the bottom right of your selected screen. **Show message previews** adds the short line Zeph displays. It can contain private messages, names or codes. Both switches start off. Filename previews are independent. These settings apply only to Companion popups. Zeph can still show content inside its own window.
 
-Click the popup to dismiss it on this PC. It closes within 10 seconds, even with **Until dismissed** selected. A matching removal from the phone can close it sooner. File alerts take priority. Rapid, repeated or ambiguous alerts may be skipped. Nothing queues for later. If Zeph is in front, use its in-app alerts.
+Click the popup to dismiss it on this PC. If Zeph reports that the notification was removed on your phone, the matching popup closes too. File alerts take priority. Companion skips new phone alerts while a popup is visible and for three seconds after a phone popup closes. Nothing queues for later. If Zeph is in front, use its in-app alerts.
 
 Companion checks the live event against Zeph’s latest rendered banner and short alert. It handles the app name and optional preview in memory. It does not send them to browser extensions, add them to Windows notification history or change file counts. A change to Zeph’s website can interrupt detection. Turn off **Phone notifications** to stop the trial.
 

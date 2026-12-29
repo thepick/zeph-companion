@@ -1,6 +1,8 @@
 #include <vector>
 #include <windowsx.h>
 #include <new>
+#include "notice-time.h"
+API void phone_notice_closed();
 namespace notice_detail {
 constexpr int closeSize=30,logo=PopupStyle::logoSize,inset=10;
 struct Notice : PopupStyle {
@@ -112,7 +114,10 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
   case WM_PAINT:{PAINTSTRUCT ps{};auto dc=BeginPaint(h,&ps);paint(h,n,dc);EndPaint(h,&ps);return 0;}
   case WM_DESTROY:
    // Ensure a busy phone leaves room for the updater's two-second poll.
-   if(n->phone)phoneQuietUntil=GetTickCount64()+3000;
+   if(n->phone){
+    phoneQuietUntil=GetTickCount64()+3000;
+    phone_notice_closed();
+   }
    if(current==h)current=nullptr;
    return 0;
   case WM_NCDESTROY:SetWindowLongPtrW(h,GWLP_USERDATA,0);release_notice(n);return DefWindowProcW(h,m,w,l);
@@ -139,14 +144,13 @@ API void refresh_notice(BOOL alerts,BOOL preview){
 extern "C" int notice_monitors(){int n=0;EnumDisplayMonitors(nullptr,nullptr,notice_detail::count_monitor,(LPARAM)&n);return n;}
 static BOOL show_notice(HWND app,LPCWSTR title,LPCWSTR body,int seconds,int monitor,int corner,int sound,int fullscreen,BOOL filename,bool phone){
  using namespace notice_detail;
- if(!IsWindow(app)||!title||!body||monitor<0||monitor>notice_monitors()||corner<0||corner>3||seconds<0||(seconds!=0&&seconds!=3&&seconds!=5&&seconds!=10&&seconds!=15&&seconds!=30))return FALSE;
+ if(!IsWindow(app)||!title||!body||monitor<0||monitor>notice_monitors()||corner<0||corner>3||!notice_time::valid(seconds))return FALSE;
  if(fullscreen!=2){QUERY_USER_NOTIFICATION_STATE state=QUNS_ACCEPTS_NOTIFICATIONS;
   if(SUCCEEDED(SHQueryUserNotificationState(&state))&&state!=QUNS_ACCEPTS_NOTIFICATIONS&&
      !(fullscreen&&(state==QUNS_BUSY||state==QUNS_RUNNING_D3D_FULL_SCREEN)))return FALSE;}
  if(phone){
   // Never replace a regular notice or extend a phone burst with a fresh timer.
-  if(current||GetTickCount64()<phoneQuietUntil)return FALSE;
-  if(!seconds||seconds>10)seconds=10;
+  if(current||(fullscreen!=2&&GetTickCount64()<phoneQuietUntil))return FALSE;
  }else if(current&&IsWindow(current))release(current);
  auto n=new(std::nothrow) Notice{};if(!n)return FALSE;n->owner=app;n->filename=filename;n->phone=phone;n->title=title;n->body=body;n->styles();
  static const wchar_t cls[]=L"ZephCompanionNoticeWindow";
