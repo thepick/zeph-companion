@@ -78,14 +78,14 @@ void post(ULONGLONG id,ULONGLONG sent,const wstring& app,const wstring& line){
  // No permission prompt or profile write. Reject missing APIs and stale callbacks.
  auto hr=web->ExecuteScript(L"location.pathname==='/' && window.Notification?.permission==='denied'",
    Callback<ICoreWebView2ExecuteScriptCompletedHandler>(
-  [session,id,sent,app,line](H result,LPCWSTR resultJson)->H{
+  [session,id,sent,app,line,capture=journal::revision()](H result,LPCWSTR resultJson)->H{
    if(session!=epoch||!pending.erase(id))return S_OK;
    if(FAILED(result)||!resultJson||wcscmp(resultJson,L"true")||!web||!enabled()||!fresh(sent)||!background()||!unlocked())return S_OK;
    LPWSTR page=nullptr;
    bool same=SUCCEEDED(web->get_Source(&page))&&inbox(page);
    CoTaskMemFree(page);
    if(!same||(!line.empty()&&!prefs::on(L"phonePreview")))return S_OK;
-   if(prefs::phoneNotice(app,line,false,id))acknowledge(id,true);
+   if(prefs::phoneNotice(app,line,false,id,capture==journal::revision()))acknowledge(id,true);
    return S_OK;
   }).Get());
  if(FAILED(hr))pending.erase(id);
@@ -126,6 +126,7 @@ API void phone_session(UINT message,WPARAM kind){
   if(kind!=PBT_APMSUSPEND&&kind!=PBT_APMRESUMEAUTOMATIC&&kind!=PBT_APMRESUMESUSPEND)return;
   mirror::paused=kind==PBT_APMSUSPEND;
  }
+ journal::suspend();
  mirror::reset();
  if(web)prefs::sync();
 }

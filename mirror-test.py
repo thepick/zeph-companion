@@ -181,4 +181,32 @@ with sync_playwright() as p:
  assert len(posts())==25 and len({p.split(':')[3] for p in posts()})==25
  assert all('PRIVATE' not in p for p in posts())
  print('PASS mirror matching, redaction, permissions, stale sessions and ambiguity')
+ fresh()
+ run("""window.events=[];
+ chrome.webview.postMessage=value=>events.push(value);
+ window.configureHistory=gen=>chrome.webview.message({data:{zephPrefs:'1',phone:'0',historyGeneration:gen}});
+ window.identify=(userId,deviceId,cached)=>{
+  const bell=document.querySelector('[aria-label="Notifications"]');
+  bell.__reactFiber$test={memoizedProps:{client:{invalidateQueries(){},getQueryData(){return {userId:cached}}},
+   runtime:{httpClient:{},userId,deviceId}}};
+  bell.append(' ');
+ };
+ document.body.insertAdjacentHTML('beforeend','<h1 class="font-display">Streams</h1><div><button aria-label="Notifications"></button></div>');
+ identify('first','this','first')""")
+ def contexts():
+  return page.evaluate("events.filter(s=>s.startsWith('history-'))")
+ assert not contexts()
+ run("configureHistory('10');document.body.append(' ')")
+ assert contexts()==['history-context:10:this:first']
+ run("identify('first','this','second')")
+ assert contexts()[-1]=='history-context:10:this:'
+ run("identify('first','other','first');configureHistory('11')")
+ assert contexts()[-1]=='history-context:11:this:'
+ run("identify('new:user','this','new:user')")
+ assert contexts()[-1]=='history-context:11:this:new%3Auser'
+ run("history.pushState({},'', '/settings');localStorage.removeItem('zeph_device_id');document.body.append(' ')")
+ assert contexts()[-1]=='history-revoke:11'
+ run("history.pushState({},'', '/login');Object.defineProperty(navigator,'onLine',{value:false});document.body.append(' ')")
+ assert page.evaluate("events.includes('login')")
+ print('PASS history off, identity deduplication, mismatch fallback, encoding, device revocation and offline sign-out')
  b.close()

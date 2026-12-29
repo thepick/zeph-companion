@@ -53,6 +53,9 @@ extern "system" {
     fn refresh_options();
     fn update_idle(requested:i32)->i32;
     fn open_settings();
+    fn history_page(html:W);
+    fn open_history();
+    fn history_tick();
 }
 thread_local! {
  static RESTART:Cell<u32>=Cell::new(0);
@@ -195,6 +198,7 @@ unsafe fn menu(tray: bool, visible: bool) -> usize {
     }
     item(m, 3, "&Reload Zeph", 0);
     item(m, 14, "&Downloads", 0);
+    item(m, 18, "Notification h&istory", 0);
     item(m, 10, "Open in &browser…", 0);
     item(m, 0, "", 0x800);
     if tray {
@@ -316,7 +320,12 @@ unsafe fn fail(w: usize, code: i32) {
     {
         if dialog(&format!("Windows couldn’t open WebView2 (0x{code:08X}). Restart the app or install Microsoft’s Evergreen WebView2 Runtime.\n\nOpen the official Microsoft download page?"),0x24)==6{open("https://developer.microsoft.com/microsoft-edge/webview2/#download")}
     }
-    DestroyWindow(w);
+    shutdown(w);
+}
+unsafe fn shutdown(w: usize) -> i32 {
+    // Close the stack in one batch. Window teardown must not promote queued popups.
+    dismiss_notice();
+    DestroyWindow(w)
 }
 unsafe fn dispatch(w: usize, id: usize) -> Res<()> {
     match id{
@@ -328,17 +337,18 @@ unsafe fn dispatch(w: usize, id: usize) -> Res<()> {
   },
   5=>{if test_alert()==0{return Err("Windows could not show this notification.".into())}},
   13=>open_settings(),
+  18=>open_history(),
   15=>dismiss_notice(),
   17=>next_notice(),
   16=>open_addon_settings(),
   14=>{show(w);if show_downloads()==0{return Err("Could not open Downloads. Try again once Zeph has loaded.".into())}},
   ADD_ZEN|ADD_FIREFOX=>{install::addon(id==ADD_ZEN)?;},
   8=>{if dialog("Minimize Zeph to keep it in the system tray. Settings controls what happens when you close it. Click the icon near the clock to reopen it. The tray count shows new files since you last viewed the inbox. Keep Zeph in English for alerts.\n\nOptional Firefox / Zen add-on\nRight-click a link, image address or selected text to open a desktop draft. Review it and press Send yourself. Pin the toolbar icon to see new file counts. Sign in only in the desktop app. No browser tab or additional Zeph device is needed.\n\nNo installation prompt? Use Ctrl+Shift+A > gear > Install Add-on From File. Open the add-on folder now?",0x124)==6{open(&path(&location()))}},
-  9=>{DestroyWindow(w);},
+  9=>{shutdown(w);},
   10=>{if dialog("Open Zeph in your default browser? This is a separate session. Signing in there won’t connect the desktop app or enable tray alerts.",0x24)==6{open("https://app.zeph.to/")}},
   #[cfg(qa)] 71=>simulate(),
   #[cfg(qa)] 73=>simulated_inbox(),
-  #[cfg(qa)] 74..=99=>test_panel(id as i32),
+  #[cfg(qa)] 74..=129=>test_panel(id as i32),
 
   _=>{}
  }
@@ -462,17 +472,17 @@ unsafe extern "system" fn proc(w: usize, m: u32, a: usize, b: isize) -> isize {
         AUTO_QUIT => {
             let Some(requested)=updates::requested_by(a) else{return 0};
             if !idle_for_update(w,requested){return 0}
-            return DestroyWindow(w) as isize
+            return shutdown(w) as isize
         }
         QUIT => {
-            DestroyWindow(w);
+            shutdown(w);
         }
         0x111 => {
             if let Err(e) = dispatch(w, a & 65535) {
                 dialog(&e, 48);
             }
         }
-        0x10 => if option_enabled(1)!=0 {hide(w)} else {DestroyWindow(w);},
+        0x10 => if option_enabled(1)!=0 {hide(w)} else {shutdown(w);},
         0x1a => refresh_options(),
         0x2b1 | 0x218 => { // WM_WTSSESSION_CHANGE / WM_POWERBROADCAST
             phone_session(m,a);
@@ -490,7 +500,7 @@ unsafe extern "system" fn proc(w: usize, m: u32, a: usize, b: isize) -> isize {
             read(w);
             focus_view()
         }
-        0x113 if a==6=>updates::tick(idle_for_update(w,false),idle_for_update(w,true)),
+        0x113 if a==6=>{history_tick();updates::tick(idle_for_update(w,false),idle_for_update(w,true))},
         0x113 if a==5=>end_draft(w,false),
         0x113 if a==4=>finish_activation(w),
         0x113 if a==3=>match transfer::poll(){
@@ -522,6 +532,7 @@ pub fn run(quiet: bool, selected: Option<String>) -> Res<()> {
     unsafe {
         init_options(wide(&path(&location().join("preferences.bin"))).as_ptr(),
                      wide(include_str!("settings.html")).as_ptr());
+        history_page(wide(include_str!("notification-history.html")).as_ptr());
         updates::initialize();
         RESTART.set(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()));
         let bar = CreateMenu();

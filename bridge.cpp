@@ -23,8 +23,10 @@ static bool trusted(const wchar_t* s){return s&&!wcsncmp(s,home,_countof(home)-1
 #include "downloads.inc"
 #include "permission.inc"
 #include "mirror.inc"
+#include "notification-history.inc"
+#include "history-panel.inc"
 API BOOL update_idle(BOOL requested){
- return (requested || !IsWindowVisible(prefs::wnd)) && (!prefs::wnd || IsWindowEnabled(prefs::wnd)) &&
+ return (requested || (!IsWindowVisible(prefs::wnd)&&!journal::panel::visible())) && (!prefs::wnd || IsWindowEnabled(prefs::wnd)) &&
         IsWindowEnabled(mainwin) && prefs::messages.empty() && prefs::saving.empty() && !download_request::pending;
 }
 static void link(const wchar_t* s,BOOL user){
@@ -39,6 +41,7 @@ API void size_view(){
 }
 API void focus_view(){if(controller&&IsWindowVisible(mainwin))controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);}
 API void close_view(){
+ journal::suspend();
  mirror::stop();
  download_request::cancel();
  if(prefs::wnd)DestroyWindow(prefs::wnd);
@@ -82,6 +85,19 @@ static H start_phone_fixture(){
 }
 API void stack_test_area(int height);
 API void test_panel(int id){
+ if(id>=100&&id<=129&&web&&phone_fixture()){
+  if(id==120)journal::clockOffset+=3600000;
+  else if(id==121)journal::clockOffset+=86400000;
+  else if(id==122)journal::tick();
+  else if(id==123)prefs::set(L"history",L"0");
+  else if(id==124)prefs::set(L"historyNames",L"0");
+  else if(id==125)prefs::set(L"historyMessages",L"0");
+  else if(id==126)prefs::set(L"historyRemember",L"0");
+  else if(id==127)prefs::set(L"history",L"1");
+  else if(id==128)prefs::set(L"alerts",L"0");
+  else web->ExecuteScript((L"window.historyTest("+std::to_wstring(id)+L")").c_str(),nullptr);
+  return;
+ }
  if(id==93||id==94||id==99)stack_test_area(id==99?100:id==93?285:0);
  if(id>=95&&id<=98)prefs::set(L"corner",std::to_wstring(id-95));
  if(id>=90&&id<=92&&prefs::ready&&prefs::ui){
@@ -194,7 +210,7 @@ static H setup_view(ICoreWebView2Controller* c,const wstring& script){
   [](ICoreWebView2*,ICoreWebView2NavigationStartingEventArgs* a)->H{
    download_request::cancel();
    cancel_files();LPWSTR url=nullptr;BOOL user=FALSE;a->get_Uri(&url);a->get_IsUserInitiated(&user);
-   if(!trusted(url)){a->put_Cancel(TRUE);link(url,user);}else{mirror::reset();event(1);}
+   if(!trusted(url)){a->put_Cancel(TRUE);link(url,user);}else{journal::suspend();mirror::reset();event(1);}
    CoTaskMemFree(url);return S_OK;
  }).Get(),&t)))return hr;
  if(FAILED(hr=web->add_NewWindowRequested(Callback<ICoreWebView2NewWindowRequestedEventHandler>(
@@ -224,12 +240,20 @@ static H setup_view(ICoreWebView2Controller* c,const wstring& script){
      if(SUCCEEDED(a->get_WebMessageAsJson(&json))&&json&&!wcsstr(json,L"\\u0000"))mirror::receive(msg,current);
      CoTaskMemFree(json);
     }
-    else if(!wcscmp(msg,L"file"))event(3,1);
-    else if(!wcsncmp(msg,L"files:",6)&&msg[6]>=L'1'&&msg[6]<=L'5'&&!msg[7])event(3,msg[6]-L'0');
-    else if(!wcscmp(msg,L"push"))event(4);
+    else if(!wcsncmp(msg,L"history-revoke:",15)){
+     if(prefs::on(L"history")&&msg+15==std::to_wstring(journal::generation())){
+      journal::reset();mirror::reset();prefs::sync();
+     }
+    }
+    else if(!wcsncmp(msg,L"history-context:",16)){
+     if(mirror::inbox(current)&&mirror::inbox(url)&&wcsnlen(msg,1051)<=1050)journal::context(msg);
+    }
+    else if(!wcscmp(msg,L"file")){journal::incoming(1);event(3,1);}
+    else if(!wcsncmp(msg,L"files:",6)&&msg[6]>=L'1'&&msg[6]<=L'5'&&!msg[7]){journal::incoming(msg[6]-L'0');event(3,msg[6]-L'0');}
+    else if(!wcscmp(msg,L"push")){journal::incoming(0);event(4);}
     else if(!wcscmp(msg,L"ready")){prefs::sync();event(2);}
     else if(!wcscmp(msg,L"offline")){mirror::reset();event(5);}
-    else if(!wcscmp(msg,L"login")){mirror::reset();event(8);}
+    else if(!wcscmp(msg,L"login")){journal::reset();mirror::reset();event(8);}
     else if(!wcscmp(msg,L"page"))event(9);
     else if(!wcscmp(msg,L"occupied-ui"))event(10);
     else if(!wcscmp(msg,L"text-staged"))event(18);
@@ -252,7 +276,7 @@ static H setup_view(ICoreWebView2Controller* c,const wstring& script){
  web->add_ProcessFailed(Callback<ICoreWebView2ProcessFailedEventHandler>(
   [](ICoreWebView2*,ICoreWebView2ProcessFailedEventArgs* a)->H{
    COREWEBVIEW2_PROCESS_FAILED_KIND k{};a->get_ProcessFailedKind(&k);
-   mirror::reset();
+   journal::suspend();mirror::reset();
    if(k==COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED)event(7,E_FAIL);
    else if(k==COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED)event(6);
    else if(download_request::active())prefs::sync();

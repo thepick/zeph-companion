@@ -14,7 +14,7 @@ def menu_state(hidden,notice):
     names[u.GetMenuItemID(menu,i)]=label.value
   print('Tray',hidden,notice,names,flush=True)
   assert (1 in names)==hidden and (2 in names)!=hidden
-  assert (15 in names)==notice and 16 in names
+  assert (15 in names)==notice and 16 in names and names[18].replace("&","")=="Notification history"
   keys=[n.split('&')[1][0].lower() for n in names.values()]
   assert len(keys)==len(set(keys))
  finally:

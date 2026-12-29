@@ -80,6 +80,22 @@ Automatic downloads and filename previews start off. Automatic downloads work wh
 
 **Ask each time** adds a reminder to check the destination on Explorer drafts. Zeph may still have **All Devices** selected. A preferred device is selected only if its name matches exactly one available choice. **Remember last destination** uses your last manual device selection while enabled. Always check the destination and press **Send** yourself.
 
+## Notification history
+
+Open **Settings → Notifications → Notification history** and turn on **Save notification history**. History starts empty. It records new alerts while Companion is running and Windows is unlocked. It cannot retrieve older Android notifications. Phone alerts still require working [phone mirroring](#android-phone-notifications-experimental). Test popups are excluded.
+
+Choose **Notification history** from the Zeph menu or right-click the tray icon. The newest alerts appear first, with local times. Search the list or choose **Phone**, **Files & transfers** or **System**. Dismissing a popup or removing an alert on your phone leaves its history entry in place. Opening history leaves your inbox and file badge alone.
+
+- **Mark reviewed** removes the New label from all current entries, including filtered results. It leaves newer arrivals alone.
+- The trash button deletes one entry. **Clear all** asks for confirmation and covers all filters. Alerts received during confirmation stay in the list. These actions affect only Companion’s local history.
+- The default limit is 200 entries or 24 hours, whichever comes first. Choose 1 hour, 6 hours, 24 hours, 3 days, 7 days or **Until cleared**. The entry limit still applies. You can choose 50, 100, 200 or 500 entries. Older entries expire while running or when history next opens for that account.
+
+**Privacy.** Phone alerts save the app name by default. Saving a short message or filename requires both the matching popup preview setting and a separate history switch. Messages can contain private information or sign-in codes. Turning off either switch removes the corresponding saved details. Turning off a category removes its entries. If Companion cannot safely edit a hidden account’s history when you restrict what is saved, it clears that history.
+
+**Keep history between sessions** saves an encrypted file under your Windows account when Companion can identify the signed-in Zeph account and device. The file stays on this PC. Other programs running as your Windows user may be able to read it. Turning this option off deletes the file and keeps the current list in memory until exit. If Companion can identify the device alone, temporary entries are discarded when the account is confirmed. If the inbox has not identified a device, saved history stays hidden and capture waits.
+
+Locking Windows closes history. Signing out, switching accounts, turning off history, resetting Companion settings or uninstalling removes saved history. If another program blocks deletion, close it so Companion can retry. History saves in short batches. An unexpected exit may lose the most recent alerts.
+
 ## How long notifications stay on screen
 
 Open **Settings → Notifications → Placement and timing**. Set **Phone notification duration** for Android popups and **Other notification duration** for inbox, transfer and connection alerts. Turn on phone notifications to change their duration. **Show test** displays a sample with no personal content.
@@ -101,11 +117,11 @@ Starting with Windows version **2026.12.29.1947**, you can show notifications fr
 3. In Companion, open **Settings → Notifications**. Enable **Show notifications** and **Phone notifications**. Leave the signed-in inbox running in the background or tray.
 4. Trigger a harmless reminder from an app you allow. If nothing appears, check the phone filter, the website permission and whether Windows is suppressing alerts during a full-screen activity.
 
-The phone popup shows the app name at the bottom right of your selected screen. **Show message previews** adds the short line Zeph displays. It can contain private messages, names or codes. Both switches start off. Filename previews are independent. These settings apply only to Companion popups. Zeph can still show content inside its own window.
+The phone popup shows the app name at the bottom right of your selected screen. **Show message previews** adds the short line Zeph displays. It can contain private messages, names or codes. Both switches start off. Filename previews are independent. Saving a preview in history takes a separate opt-in. Zeph can still show content inside its own window.
 
 Click the popup to dismiss it on this PC. If Zeph reports that the notification was removed on your phone, the matching popup closes too. Locking Windows clears both visible and waiting phone alerts. Companion skips phone alerts it cannot match reliably. If Zeph is in front, use its in-app alerts.
 
-Companion checks the live event against Zeph’s latest rendered banner and short alert. It handles the app name and optional preview in memory. It does not send them to browser extensions, add them to Windows notification history or change file counts. A change to Zeph’s website can interrupt detection. Turn off **Phone notifications** to stop the trial.
+Companion checks the live event against Zeph’s latest rendered banner and short alert. By default it handles the app name and optional preview in memory. It does not send them to browser extensions, add them to Windows notification history or change file counts. A change to Zeph’s website can interrupt detection. Turn off **Phone notifications** to stop the trial.
 
 ## Daily use
 

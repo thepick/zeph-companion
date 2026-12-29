@@ -1,3 +1,35 @@
+// Local documents have no browser commands, external navigation, or popups.
+// Only the controller which owns this window may enqueue actions for it.
+static H localDocument(ICoreWebView2* ui,const wstring& html,bool& opening,
+                        void (*receive)(ICoreWebView2*,LPCWSTR)){
+ H hr;
+ ComPtr<ICoreWebView2Settings> settings;
+ if(FAILED(hr=ui->get_Settings(&settings)))return hr;
+ settings->put_AreHostObjectsAllowed(FALSE);settings->put_AreDevToolsEnabled(FALSE);
+ settings->put_AreDefaultContextMenusEnabled(FALSE);settings->put_IsStatusBarEnabled(FALSE);
+ settings->put_IsWebMessageEnabled(TRUE);
+ EventRegistrationToken t{};
+ if(FAILED(hr=ui->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>(
+ [&opening](ICoreWebView2*,ICoreWebView2NavigationStartingEventArgs* a)->H{
+  LPWSTR uri=nullptr;a->get_Uri(&uri);
+  // NavigateToString starts a data navigation with an about:blank document origin.
+  bool allow=opening&&uri&&(!wcscmp(uri,L"about:blank")||!wcsncmp(uri,L"data:text/html",14));
+  opening=false;CoTaskMemFree(uri);
+  if(!allow)a->put_Cancel(TRUE);return S_OK;
+ }).Get(),&t)))return hr;
+ if(FAILED(hr=ui->add_NewWindowRequested(Callback<ICoreWebView2NewWindowRequestedEventHandler>(
+ [](ICoreWebView2*,ICoreWebView2NewWindowRequestedEventArgs* a)->H{a->put_Handled(TRUE);return S_OK;}
+ ).Get(),&t)))return hr;
+ if(FAILED(hr=ui->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>(
+ [receive](ICoreWebView2* view,ICoreWebView2WebMessageReceivedEventArgs* a)->H{
+  LPWSTR src=nullptr,s=nullptr;
+  if(SUCCEEDED(a->get_Source(&src))&&src&&!wcscmp(src,L"about:blank")&&
+     SUCCEEDED(a->TryGetWebMessageAsString(&s))&&s&&wcslen(s)<512)receive(view,s);
+  CoTaskMemFree(src);CoTaskMemFree(s);return S_OK;
+ }).Get(),&t)))return hr;
+ opening=true;
+ return ui->NavigateToString(html.c_str());
+}
 namespace prefs {
 std::vector<wstring> messages;
 void resize(){
@@ -33,34 +65,11 @@ void failed(HWND h){
 }
 H startPanel(ICoreWebView2Controller* c){
  panel=c;resize();H hr=c->get_CoreWebView2(&ui);if(FAILED(hr))return hr;
- ComPtr<ICoreWebView2Settings> settings;
- if(FAILED(hr=ui->get_Settings(&settings)))return hr;
- settings->put_AreHostObjectsAllowed(FALSE);settings->put_AreDevToolsEnabled(FALSE);
- settings->put_AreDefaultContextMenusEnabled(FALSE);settings->put_IsStatusBarEnabled(FALSE);
- settings->put_IsWebMessageEnabled(TRUE);
- EventRegistrationToken t{};
- if(FAILED(hr=ui->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>(
- [](ICoreWebView2*,ICoreWebView2NavigationStartingEventArgs* a)->H{
-  LPWSTR uri=nullptr;a->get_Uri(&uri);
-  // NavigateToString starts a data navigation with an about:blank document origin.
-  bool allow=opening&&uri&&(!wcscmp(uri,L"about:blank")||!wcsncmp(uri,L"data:text/html",14));
-  opening=false;CoTaskMemFree(uri);
-  if(!allow)a->put_Cancel(TRUE);return S_OK;
- }).Get(),&t)))return hr;
- if(FAILED(hr=ui->add_NewWindowRequested(Callback<ICoreWebView2NewWindowRequestedEventHandler>(
- [](ICoreWebView2*,ICoreWebView2NewWindowRequestedEventArgs* a)->H{a->put_Handled(TRUE);return S_OK;}
- ).Get(),&t)))return hr;
- if(FAILED(hr=ui->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>(
- [](ICoreWebView2* view,ICoreWebView2WebMessageReceivedEventArgs* a)->H{
-  LPWSTR src=nullptr,s=nullptr;
-  if(wnd&&view==ui.Get()&&SUCCEEDED(a->get_Source(&src))&&src&&!wcscmp(src,L"about:blank")&&
-     SUCCEEDED(a->TryGetWebMessageAsString(&s))&&s&&wcslen(s)<512&&messages.size()<64){
-    messages.emplace_back(s);PostMessageW(wnd,WM_APP+60,0,0);
+ return localDocument(ui.Get(),html,opening,[](ICoreWebView2* view,LPCWSTR s){
+  if(wnd&&view==ui.Get()&&messages.size()<64){
+   messages.emplace_back(s);PostMessageW(wnd,WM_APP+60,0,0);
   }
-  CoTaskMemFree(src);CoTaskMemFree(s);return S_OK;
- }).Get(),&t)))return hr;
- opening=true;
- return ui->NavigateToString(html.c_str());
+ });
 }
 void open(){
  if(wnd){ShowWindow(wnd,IsIconic(wnd)?SW_RESTORE:SW_SHOW);SetForegroundWindow(wnd);snapshot();return;}

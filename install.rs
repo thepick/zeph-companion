@@ -758,7 +758,8 @@ pub fn remove(keep: bool) -> Res<()> {
     for (name, _) in ASSETS {
         del(&d.join(name))?
     }
-    for file in [updates::CHECK_FILE, "status.json", "new-file", "open-at-sign-in", "classic-menu", "modern-menu", "preferences.bin", "menu-disabled"] {
+    for file in [updates::CHECK_FILE, "status.json", "new-file", "open-at-sign-in", "classic-menu", "modern-menu", "preferences.bin", "menu-disabled",
+        "notification-history.bin", "notification-history.tmp", "notification-history.erase"] {
         del(&d.join(file))?
     }
     for _ in 0..80 {

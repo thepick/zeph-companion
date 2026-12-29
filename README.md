@@ -9,6 +9,7 @@ I built this for my own use because I wanted to send files straight from File Ex
 - Right-click files in File Explorer to prepare a transfer. Check the destination before you press **Send**.
 - See new file counts in the Windows tray and choose whether to download incoming files automatically.
 - [Mirror Android notifications](GUIDE.md#android-phone-notifications-experimental) at the bottom right of your screen. This experimental feature is off by default. When enabled, it shows the app name and hides message previews unless you turn them on.
+- [Review missed notifications](GUIDE.md#notification-history) in an optional, searchable history on this PC. History starts off. Saving message previews or filenames requires separate permission.
 - [Choose how long alerts stay on screen](GUIDE.md#how-long-notifications-stay-on-screen). Alerts stack without covering one another. Choose **+N more** to see waiting alerts. Each timer runs only while its alert is visible.
 - Open the desktop inbox from Firefox, Zen, Chrome or Brave, even when there are no new files. The optional extension can prepare drafts from links, image addresses and selected text.
 

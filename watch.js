@@ -76,7 +76,7 @@
     }
     if(e.data?.zephPrefs!=='1')return;
     if(options.phoneGeneration!==e.data.phoneGeneration)phone.clear();
-    options=e.data;applyAppearance();
+    options=e.data;applyAppearance();historyIdentity();
   });
   function publish(){
     const list=[localName,...known].join('\n');
@@ -654,8 +654,39 @@
       }
     }
     if(client&&user)
-      return {api,client,bell,key:JSON.stringify([user,device])};
+      return {api,client,bell,user,key:JSON.stringify([user,device])};
   }
+  // Local history is scoped to the signed-in inbox. Device alone is only
+  // sufficient for temporary entries. No stored data comes back to the site.
+  let lastHistoryIdentity='',historyDevice='';
+  function historyIdentity(){
+    const gen=options.historyGeneration;
+    if(!gen){lastHistoryIdentity=historyDevice='';return}
+    if(location.pathname==='/login'){lastHistoryIdentity=historyDevice='';return}
+    let device='',user='';
+    try{device=label(roster.current())}catch{}
+    if(historyDevice&&historyDevice!==device){
+      historyDevice=lastHistoryIdentity='';
+      emit('history-revoke:'+gen);
+      return;
+    }
+    if(!inbox())return;
+    historyDevice=device;
+    try{
+      const ctx=streamContext();
+      if(device&&ctx){
+        const current=ctx.client.getQueryData?.(['auth','me'])?.userId;
+        if(!current||current===ctx.user)user=label(ctx.user);
+      }
+      device=encodeURIComponent(device);
+      user=encodeURIComponent(user);
+    }catch{user='';device=''}
+    const id=gen+':'+device+':'+user;
+    if(id===lastHistoryIdentity)return;
+    lastHistoryIdentity=id;
+    emit('history-context:'+id);
+  }
+  addEventListener('storage',e=>{if(!e.key||e.key==='zeph_device_id')historyIdentity()});
   let marking=false;
   for(const type of ['pointerdown','keydown','wheel'])addEventListener(type,e=>{
     if(e.isTrusted)incoming=null;
@@ -1391,6 +1422,7 @@
               || !/push\.new|device\.(?:online|offline)|pong|ephemeral/.test(event.data)) return;
           try {
             const {type, data} = JSON.parse(event.data);
+            historyIdentity();
             if(type==='ephemeral'){phone.event(this,data);return}
             if(type!=='push.new'){roster.event(this,type,data);return}
             if (data?.type !== 'file' || !data.pushId ||
@@ -1432,11 +1464,12 @@
   observer.observe(document, {childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:['disabled','aria-disabled','aria-current']});
   let last,occupied=false;
   function status() {
+    historyIdentity();
     roster.sync();streamActions();streamHistory.sync();
     const open=!!busy();
     if(open!==occupied){occupied=open;emit(open?'draft-open':'draft-closed');}
-    let state = !navigator.onLine ? 'offline' :
-      location.pathname === '/login' ? 'login' :
+    let state = location.pathname === '/login' ? 'login' :
+      !navigator.onLine ? 'offline' :
       inbox() ? (open ? 'occupied-ui' : 'ready') : 'page';
     if (confirmed) {
       const {sheet,names}=confirmed;

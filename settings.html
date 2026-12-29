@@ -123,6 +123,17 @@ const pages=[
  ['phonePreview','preview','Show message previews','May reveal private messages, names, or codes. Off by default.'],
  ['badge','badge','Show unread file count','Show the tray count even when desktop alerts are off.'],
  ['disconnect','link','Notify when disconnected','Alert me if Zeph goes offline or needs sign-in.']]],
+ ['Notification history',[
+ ['history','clock','Save notification history','Store recent alerts on this PC. Turning history off deletes saved entries. Dismissed alerts stay in history.'],
+ ['historyHours','clock','Keep history for','',[['1','1 hour'],['6','6 hours'],['24','24 hours'],['72','3 days'],['168','7 days'],['0','Until cleared']]],
+ ['historyLimit','badge','Maximum entries','',[['50','50'],['100','100'],['200','200'],['500','500']]],
+ ['historyRemember','clock','Keep history between sessions','Save an encrypted copy on this PC once Zeph confirms your account. Turning this off deletes the copy and keeps the list until you exit.'],
+ ['historyPhone','bell','Phone alerts','Save the app name for mirrored alerts. Turning this off deletes saved phone alerts.'],
+ ['historyFiles','files','File alerts','Include incoming files, uploads and downloads. Turning this off deletes saved file alerts.'],
+ ['historySystem','link','System and connection alerts','Include disconnection alerts. Turning this off deletes saved system alerts.'],
+ ['historyMessages','preview','Save message previews','Message text is saved only when phone alerts and previews are on. It may include sign-in codes. Turning this off deletes saved message text.'],
+ ['historyNames','preview','Save filenames','Filenames are saved only when file alerts and filename previews are on. Turning this off removes saved names.'],
+ ['historyOpen','clock','Open notification history','Without a verified account, temporary entries disappear when your account is confirmed.','Open history']]],
  ['Placement and timing',[
  ['phoneSeconds','clock','Phone notification duration','',presets],
  ['seconds','clock','Other notification duration','',presets],
@@ -175,7 +186,7 @@ function saveError(id){
  let value=restored;
  if(!spec?.[4])value=restored==='1'?'On':'Off';
  else if(id==='monitor')value=restored==='0'?'Primary screen':'Screen '+restored;
- else if(Array.isArray(spec[4]))value=spec[4][Number(restored)];
+ else if(Array.isArray(spec[4]))value=Array.isArray(spec[4][0])?spec[4].find(([v])=>v===restored)?.[1]:spec[4][Number(restored)];
  else if(id==='recipient')value=restored||'Ask each time';
  else if(spec[4]===presets)value=durationLabel(restored);
  feedback('Could not save “'+(spec?.[2]||'setting')+'”. '+(value?'Current value is “'+value+'”. ':'')+'Try again.','error');
@@ -268,7 +279,9 @@ function selectPage(i){
 
  for(const [name,rows] of pages[i][2]){
   const h=document.createElement('h2');h.textContent=name;
-  const group=document.createElement('div');group.className='group';$('#sections').append(h,group);
+  const group=document.createElement('div');group.className='group';
+  if(name==='Notification history'){h.id='historyHeading';h.tabIndex=-1;group.id='historyGroup'}
+  $('#sections').append(h,group);
   for(const [id,icon,label,desc,options] of rows){
    const row=document.createElement('div');row.className='row';row.innerHTML=glyph(icon)+'<div class="copy"><div class="name"></div><div class="desc"></div></div>';
    row.querySelector('.name').textContent=label;row.querySelector('.desc').textContent=desc;
@@ -279,10 +292,10 @@ function selectPage(i){
    c.setAttribute('aria-describedby','hint-'+id);
    if(!button)c.setAttribute('aria-label',label);
    if(options===presets){group.append(row);durationControl(group,row,c,label);continue}
-   if(button){c.className='control'+(id==='reset'?' danger':'');c.textContent=options;c.onclick=()=>post('action:'+id)}
+   if(button){c.className='control'+(id==='reset'?' danger':'');c.textContent=options;c.onclick=()=>post('action:'+(id==='historyOpen'?'history':id))}
    else{
     if(!options){c.type='checkbox';c.setAttribute('role','switch')}
-    else for(const [v,t] of Object.entries(options))c.add(new Option(t,v));
+    else for(const [v,t] of (Array.isArray(options)?(Array.isArray(options[0])?options:options.map((t,i)=>[String(i),t])):Object.entries(options)))c.add(new Option(t,v));
     c.onchange=()=>{const v=options?c.value:String(+c.checked);state[id]=v;sync();post('set:'+id+':'+v)};
    }
    row.append(c);group.append(row);
@@ -313,11 +326,15 @@ function sync(){
  const choices=[['','Ask each time'],...(s.devices||[]).map(x=>[x,x])];
  if(s.recipient&&!s.devices?.includes(s.recipient))choices.push([s.recipient,'Unavailable']);
  update('recipient',choices);
+ $('#historyOpen')?.toggleAttribute('disabled',s.history!=='1');
  for(const c of document.querySelectorAll('input[type=checkbox],select')){
   if(c.type==='checkbox')c.checked=s[c.id]==='1';else if(!c.refresh)c.value=s[c.id]??'0';
   c.disabled=(c.id==='weekly'&&s.updates==='0')||(c.id==='open'&&s.start!=='1')||(c.id==='recipient'&&s.remember==='1')||
    (['sound','fullscreen','preview','phone','phonePreview','disconnect','seconds','phoneSeconds','monitor','corner','complete'].includes(c.id)&&s.alerts!=='1')||
-   (['phonePreview','phoneSeconds'].includes(c.id)&&s.phone!=='1');
+   (['phonePreview','phoneSeconds'].includes(c.id)&&s.phone!=='1')||
+   (['historyHours','historyLimit','historyRemember','historyPhone','historyFiles','historySystem','historyMessages','historyNames','historyOpen'].includes(c.id)&&s.history!=='1')||
+   (c.id==='historyMessages'&&(s.historyPhone!=='1'||s.phone!=='1'||s.phonePreview!=='1'))||
+   (c.id==='historyNames'&&(s.historyFiles!=='1'||s.preview!=='1'));
   c.refresh?.();
  }
  const desc=(id,t)=>{const c=$('#'+id);if(c)c.parentNode.querySelector('.desc').textContent=t};
@@ -330,6 +347,7 @@ function sync(){
   $('#hint-recipient').classList.toggle('warning',!!unavailable);
  }
  desc('complete',s.alerts==='1'?'Show an alert after a download or successful upload.':'Turn on “Show notifications” in Notifications to use this setting.');
+
  const check=$('#checkUpdate');
  if(check){
   const ready=s.updateAvailable==='1';
@@ -374,6 +392,7 @@ host.addEventListener('message',e=>{
  state=data;if(active<0)selectPage(0);else sync();
  if(data.saved)feedback('✓ Saved','ok');
  if(data.showAddon==='1'){selectPage(3);const b=$('#pair');b.focus();b.click()}
+ if(data.showHistorySettings==='1'){selectPage(1);$('#historyHeading').scrollIntoView({block:'start'});$('#historyHeading').focus()}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape')post('action:close')});
 post('ready');

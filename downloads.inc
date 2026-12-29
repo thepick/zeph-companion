@@ -57,7 +57,7 @@ void downloads(){
   }
   EventRegistrationToken state{};
   H hr=op->add_StateChanged(Callback<ICoreWebView2StateChangedEventHandler>(
-   [dest,dir,finished=false](ICoreWebView2DownloadOperation* op,IUnknown*) mutable ->H{
+   [dest,dir,finished=false,capture=journal::revision()](ICoreWebView2DownloadOperation* op,IUnknown*) mutable ->H{
     COREWEBVIEW2_DOWNLOAD_STATE s;
     if(finished||FAILED(op->get_State(&s)))return S_OK;
     COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON reason{};
@@ -69,8 +69,9 @@ void downloads(){
     if(!terminalDownload(s,reason,resumable))return S_OK;
     finished=true;
     if(!saving.erase(folded(dest))||!mainwin)return S_OK;
+    LPCWSTR kind=capture==journal::revision()?L"files":nullptr;
     if(s==COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED){
-     if(on(L"complete"))notice(L"Download complete",on(L"preview")?std::filesystem::path(dest).filename().wstring():L"Your file is ready.",false,on(L"preview"));
+     if(on(L"complete"))notice(L"Download complete",on(L"preview")?std::filesystem::path(dest).filename().wstring():L"Your file is ready.",false,on(L"preview"),kind);
      if(on(L"openFolder")&&GetFileAttributesW(dir.c_str())!=INVALID_FILE_ATTRIBUTES){
       PIDLIST_ABSOLUTE item=nullptr;
       HRESULT shown=SHParseDisplayName(dest.c_str(),nullptr,&item,0,nullptr);
@@ -80,7 +81,7 @@ void downloads(){
      }
     }else{
      notice(L"Download interrupted",reason==COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_ACCESS_DENIED?
-      L"Choose a folder you can write to in Settings > File transfers.":L"Check the download in Zeph.");
+      L"Choose a folder you can write to in Settings > File transfers.":L"Check the download in Zeph.",false,false,kind);
     }
     return S_OK;
    }).Get(),&state);

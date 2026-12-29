@@ -14,16 +14,31 @@ extern "C" BOOL display_phone_notice(HWND,LPCWSTR,LPCWSTR,int,int,int,int,ULONGL
 API void style_frame(HWND);
 API void refresh_notice(BOOL alerts,BOOL preview);
 namespace mirror { void reset(); unsigned generation(); bool enabled(); }
+namespace journal {
+ void open();
+ void changed(bool restrictStored=false);
+ unsigned revision();
+ void preview(const wstring& name);
+ void reset();
+ void suspend();
+ void viewChanged();
+ unsigned generation();
+ void record(LPCWSTR kind,const wstring& title,const wstring& body,const wstring& detail=L"");
+}
 namespace prefs {
 using Values=std::map<wstring,wstring>;
-const Values defaults={
+#include "history-settings.inc"
+const Values defaults=[]{
+ Values values={
  {L"phone",L"0"},{L"phonePreview",L"0"},{L"phoneSeconds",L"5"},
  {L"updates",L"1"},{L"weekly",L"0"},{L"theme",L"0"},{L"close",L"1"},{L"front",L"1"},{L"alerts",L"1"},{L"sound",L"0"},
  {L"fullscreen",L"0"},{L"preview",L"0"},{L"badge",L"1"},{L"disconnect",L"1"},
  {L"seconds",L"5"},{L"monitor",L"0"},{L"corner",L"0"},{L"folder",L""},
  {L"feedImages",L"1"},{L"auto",L"0"},{L"openFolder",L"0"},{L"rename",L"1"},{L"recipient",L""},
  {L"remember",L"0"},{L"last",L""},{L"highlight",L"1"},{L"complete",L"1"}
-};
+ };
+ addHistoryDefaults(values);return values;
+}();
 Values opt=defaults;
 wstring html,device,preview,lastStatus=L"Connecting",installRoot;
 std::vector<wstring> devices;
@@ -42,6 +57,7 @@ bool dark(){
 bool clean(const wstring& s){return s.find_first_of(L"\r\n\t")==wstring::npos&&s.find(L'\0')==wstring::npos;}
 bool valid(const wstring& k,const wstring& v){
  if(!defaults.count(k)||!clean(v))return false;
+ if(k.rfind(L"history",0)==0)return validHistoryChoice(k,v);
  if(k==L"recipient"||k==L"last")return v.size()<=120;
  if(k==L"folder")return v.empty()||(v.size()<2048&&v.size()>2&&v[1]==L':'&&v[2]==L'\\');
  if(k==L"theme")return v==L"0"||v==L"1"||v==L"2";
@@ -70,6 +86,7 @@ void load(LPCWSTR path,LPCWSTR page){
   if(p!=wstring::npos&&valid(line.substr(0,p),line.substr(p+1)))opt[line.substr(0,p)]=line.substr(p+1);
  }
  // Derive the old effective time once, before either setting can change.
+ restrictHistory(opt);
  if(!hasPhoneTime)opt[L"phoneSeconds"]=notice_time::legacy_phone(opt.at(L"seconds"));
 }
 wstring quote(const wstring& s){
@@ -92,7 +109,7 @@ wstring updateText,updateNotes;
 unsigned long long checkedAt=0,checkDue=0;
 bool retryCheck=false,scheduleUnsaved=false;
 bool checking=false,updateAvailable=false;
-bool showAddon=false;
+bool showAddon=false,showHistorySettings=false;
 void failedSave(const wstring& key){
  if(ready&&ui)ui->PostWebMessageAsJson(json({{L"failed",key}}).c_str());
 }
@@ -106,6 +123,7 @@ void snapshot(bool saved=false){
  data[L"updateNotes"]=updateNotes;
  data[L"updateText"]=updateText;data[L"checking"]=checking?L"1":L"0";
  data[L"updateAvailable"]=updateAvailable?L"1":L"0";
+ if(showHistorySettings){data[L"showHistorySettings"]=L"1";showHistorySettings=false;}
  if(showAddon){data[L"showAddon"]=L"1";showAddon=false;}
  data[L"start"]=pref_command(1,-1)?L"1":L"0";
  data[L"open"]=pref_command(2,-1)?L"1":L"0";
@@ -121,11 +139,12 @@ void snapshot(bool saved=false){
  ui->PostWebMessageAsJson(s.c_str());
 }
 void sync(){
- style_frame(mainwin);style_frame(wnd);
+ style_frame(mainwin);style_frame(wnd);journal::viewChanged();
  if(!on(L"preview")||!on(L"alerts"))preview.clear();
  refresh_notice(on(L"alerts"),on(L"preview"));
  if(!web)return;
  Values data{{L"zephPrefs",L"1"},{L"dark",dark()?L"1":L"0"}};
+ if(on(L"history"))data[L"historyGeneration"]=std::to_wstring(journal::generation());
  data[L"phoneGeneration"]=std::to_wstring(mirror::generation());
  data[L"phone"]=mirror::enabled()?L"1":L"0";
  data[L"phonePreview"]=mirror::enabled()?opt[L"phonePreview"]:L"0";
@@ -136,19 +155,30 @@ void changed(bool saved=true){sync();snapshot(saved);event(16);}
 // A write failure must not restore previews that were just turned off.
 void phoneOffForSession(){
  opt[L"phone"]=opt[L"phonePreview"]=L"0";
- mirror::reset();sync();snapshot();
+ restrictHistory(opt);journal::changed(true);mirror::reset();sync();snapshot();
  msg(L"Could not save settings. Phone alerts are off for this session. Your previous choice may return after restart.");
 }
 void set(const wstring& key,const wstring& val){
  if(!valid(key,val)){snapshot();failedSave(key);return;}
  auto old=opt;
  opt[key]=val;
+ restrictHistory(opt);
  if(key==L"remember"&&val==L"0")opt[L"last"]=L"";
  const bool privacy=key==L"phone"||key==L"phonePreview"||key==L"alerts";
  if(!persist()){
   opt=old;
+  if(val==L"0"&&key!=L"historyHours"&&(key.rfind(L"history",0)==0||key==L"preview")&&on(L"history")){
+   opt[L"history"]=L"0";restrictHistory(opt);journal::reset();sync();snapshot();
+   msg(L"Could not save settings. History was cleared and is off for this session. Check your settings after restarting.");return;
+  }
   if(privacy&&val==L"0"&&on(L"phone")){phoneOffForSession();return;}
   snapshot();failedSave(key);return;
+ }
+ if(key.rfind(L"history",0)==0||privacy||key==L"preview"){
+  bool tighten=false;
+  for(auto k:{L"historyMessages",L"historyNames",L"historyPhone",L"historyFiles",L"historySystem"})
+   if(old.at(k)==L"1"&&!on(k))tighten=true;
+  journal::changed(tighten);
  }
  if(privacy)mirror::reset();
  if(key==L"updates")pref_command(12,on(L"updates"));
@@ -159,25 +189,27 @@ int noticeScreen(){
  int monitor=_wtoi(opt[L"monitor"].c_str());
  return monitor>notice_monitors()?0:monitor;
 }
-bool phoneNotice(const wstring& app,const wstring& line,bool test=false,ULONGLONG id=0){
+bool phoneNotice(const wstring& app,const wstring& line,bool test=false,ULONGLONG id=0,bool capture=true){
+ if(!test&&capture)journal::record(L"phone",app,L"Phone notification",line);
  return display_phone_notice(mainwin,app.c_str(),line.c_str(),_wtoi(opt.at(L"phoneSeconds").c_str()),
    noticeScreen(),on(L"sound"),test?2:on(L"fullscreen"),id)!=0;
 }
-bool notice(const wstring& title,const wstring& text,bool test=false,bool filename=false){
+bool notice(const wstring& title,const wstring& text,bool test=false,bool filename=false,LPCWSTR kind=L"files"){
+ if(!test&&kind)journal::record(kind,title,filename?L"Your file is ready.":text,filename?text:L"");
  if(!test&&!on(L"alerts"))return true;
  return display_notice(mainwin,title.c_str(),text.c_str(),_wtoi(opt.at(L"seconds").c_str()),noticeScreen(),
     _wtoi(opt[L"corner"].c_str()),on(L"sound"),test?2:on(L"fullscreen"),filename)!=0;
 }
 void alert(LPCWSTR text){
  const bool named=on(L"preview")&&!preview.empty()&&wstring(text).find(L"new file")!=wstring::npos;
- if(named)notice(text,preview,false,true);
- else notice(L"Zeph Companion",text);
+ if(named)notice(text,preview,false,true,nullptr);
+ else notice(L"Zeph Companion",text,false,false,nullptr);
  preview.clear();
 }
 void connection(LPCWSTR label){
  wstring s(label);
  bool disconnected=s==L"Offline"||s==L"Sign in to receive alerts"||s.find(L"Couldn’t connect")!=wstring::npos;
- if(disconnected&&(online||(lastStatus==L"Connecting"&&!IsWindowVisible(mainwin)))&&on(L"disconnect"))notice(L"Zeph disconnected",s==L"Sign in to receive alerts"?L"Open Zeph to sign in again.":L"Check your connection and reconnect to Zeph.");
+ if(disconnected&&(online||(lastStatus==L"Connecting"&&!IsWindowVisible(mainwin)))&&on(L"disconnect"))notice(L"Zeph disconnected",s==L"Sign in to receive alerts"?L"Open Zeph to sign in again.":L"Check your connection and reconnect to Zeph.",false,false,L"system");
  if(disconnected){online=false;lastStatus=s==L"Sign in to receive alerts"?L"Signed out":L"Offline";}
  if(s==L"Inbox open"||s==L"Draft or dialog open"){online=true;lastStatus=L"Connected";}
  if(s==L"Sign in to receive alerts"){device.clear();devices.clear();preview.clear();}
@@ -229,6 +261,7 @@ void action(const wstring& s){
   set(key,value);return;
  }
  if(s==L"action:close")ShowWindow(wnd,SW_HIDE);
+ else if(s==L"action:history")journal::open();
  else if(s==L"action:checkUpdate")pref_command(11,0);
  else if(s==L"action:installUpdate"&&updateAvailable&&IsWindowVisible(wnd))pref_command(13,0);
  else if(s==L"action:folder")browse();
@@ -240,12 +273,13 @@ void action(const wstring& s){
  else if(s==L"action:clear"){if(pref_command(4,0))msg(L"Unread count cleared.");}
  else if(s==L"action:repair"){msg(L"Checking the Explorer command…");if(pref_command(5,0))msg(L"Send to Zeph is enabled.");snapshot();}
  else if(s==L"action:reset"){
-  if(MessageBoxW(wnd,L"Restore the default settings for this PC? Your sign-in, files and browser extensions will stay in place.",L"Reset Zeph Companion settings",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES){
+  if(MessageBoxW(wnd,L"Restore the default settings for this PC and clear notification history? Your sign-in, files and browser extensions will stay in place.",L"Reset Zeph Companion settings",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES){
    auto old=opt;opt=defaults;
+   journal::reset();
    if(!persist()){
-    opt=old;
+    opt=old;opt[L"history"]=L"0";restrictHistory(opt);
     if(on(L"phone")){phoneOffForSession();return;}
-    snapshot();msg(L"Could not save defaults. No settings changed.");return;
+    sync();snapshot();msg(L"Could not save defaults. History is off for this session.");return;
    }
    mirror::reset();
    if(old[L"updates"]!=opt[L"updates"])pref_command(12,on(L"updates"));
@@ -271,7 +305,7 @@ bool site(const wstring& s){
  if(s==L"prefs-ready"){sync();return true;}
  if(s==L"upload-done"){if(on(L"complete"))notice(L"Transfer complete",L"Zeph finished your upload.");return true;}
  if(s==L"auto-missed"){if(on(L"auto"))notice(L"Check your Zeph inbox",L"Download this transfer manually.");return true;}
- if(s.rfind(L"preview:",0)==0){if(on(L"alerts")&&on(L"preview")&&s.size()<=168)preview=s.substr(8);return true;}
+ if(s.rfind(L"preview:",0)==0){preview=on(L"alerts")&&on(L"preview")&&s.size()<=168?s.substr(8):L"";journal::preview(preview);return true;}
  if(s.rfind(L"devices:",0)==0&&s.size()<8192){
   std::wistringstream input(s.substr(8));wstring name;std::vector<wstring> next;
   if(!std::getline(input,name)||!valid(L"recipient",name))return true;

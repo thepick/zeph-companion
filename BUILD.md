@@ -16,6 +16,10 @@ For notification timing, run **python -X utf8 ui-test.py** and **python -X utf8 
 
 For the Android mirror trial, run **node --test watch.test.cjs** and **python -X utf8 mirror-test.py**. The latter uses Playwright and Edge with synthetic events, markup and React keys. Run **python -X utf8 phone-test.py** separately after **.\build.ps1 -QA**. This uses a temporary local fixture and a notification block in the isolated Trial WebView2 profile. Keep other QA sessions closed. Never put test files in the installed profile. A simulated pass cannot establish that a particular Android client and the current Zeph site deliver matching events.
 
+For Companion’s local notification history, run **python -X utf8 history-panel-test.py** and **python -X utf8 ui-test.py** with Edge and Playwright. After building **QA.exe**, run **python -X utf8 notification-history-test.py**, **python -X utf8 history-privacy-test.py** and **python -X utf8 history-burst-test.py** one at a time on an unlocked desktop with popups allowed. They use a synthetic inbox, disposable QA settings and Windows user protection. The burst test generates a large popup queue. Keep the Trial directory exclusive. Never point these tests at an installed profile.
+
+The native history code is split between settings defaults and validation (`history-settings.inc`), capture and retention (`notification-history.inc`), protected storage (`history-storage.inc`) and the local window (`history-panel.inc` and `notification-history.html`). The hosted Zeph page supplies identity hints and events. Only the local panel receives history data and can review or delete entries.
+
 Run **python -X utf8 history-test.py** with Playwright and Edge to test post removal, confirmation, local persistence and partial failures against an offline fixture. Never test deletion on real inbox contents.
 
 Run **python -X utf8 setup-addon-test.py** after a QA build. It checks first-run choices, cancellation, startup and repair. The QA app records the selected browser instead of launching it. Test browser approval separately on an installed desktop build.
