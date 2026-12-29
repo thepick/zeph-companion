@@ -170,27 +170,38 @@ fn handoff(draft:Option<&str>)->bool{
     }
     false
 }
+const CHROME_ORIGIN: &str = "chrome-extension://caanicidjjicigejjcomidplfmdgclmg/";
 fn native(args: &[String]) -> io::Result<()> {
-    if args.len() != 2
-        || args[1] != EXT
-        || Path::new(&args[0]) != location().join("status.json")
-        || !local()
-        || !own()
-    {
+    // Chrome starts the host from a service worker, without a parent window.
+    let valid = match args {
+        [origin, window] if origin == CHROME_ORIGIN && window == "--parent-window=0" =>
+            install::chrome_enabled(),
+        [manifest, id] => id == EXT && Path::new(manifest) == location().join("status.json"),
+        _ => false,
+    };
+    if !valid || !local() || !own() {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     let mut len=[0;4];
     io::stdin().read_exact(&mut len)?;
     let size=u32::from_le_bytes(len) as usize;
-    if size==0||size>3*32768+8{return Err(io::ErrorKind::InvalidData.into())}
+    let chrome = args[0] == CHROME_ORIGIN;
+    let envelope = if chrome { b"{\"command\":}".len() } else { 0 };
+    if size==0||size>3*32768+8+envelope{return Err(io::ErrorKind::InvalidData.into())}
     let mut buf=vec![0;size];
     io::stdin().read_exact(&mut buf)?;
-    let legacy=buf==b"\"watch\"";
+    // Chrome's one-shot API requires an object. Only accept our exact single
+    // property envelope. The contents are ASCII tokens or URI-encoded bytes.
+    let buf = if chrome {
+        buf.strip_prefix(b"{\"command\":").and_then(|x| x.strip_suffix(b"}"))
+            .ok_or(io::ErrorKind::InvalidData)?
+    } else { buf.as_slice() };
+    let legacy=!chrome && buf==b"\"watch\"";
     if !legacy && buf!=b"\"badge\"" {
         let accepted=if buf==b"\"open-inbox\"" {
             handoff(None)
         }else{
-            draft_value(&buf).is_some_and(|s|handoff(Some(&s)))
+            draft_value(buf).is_some_and(|s|handoff(Some(&s)))
         };
         let reply:&[u8]=if accepted{b"true"}else{b"false"};
         let mut o=io::stdout().lock();
@@ -205,6 +216,9 @@ fn native(args: &[String]) -> io::Result<()> {
     });
     let mut prev = None;
     while own() && !location().join("stop").exists() {
+        if chrome && !location().join("chrome-host.json").is_file() {
+            break;
+        }
         let now = file_count();
         if prev != Some(now) {
             // 0.2.0 ignores non-booleans; 0.2.1 prefers counts.
@@ -292,6 +306,10 @@ fn app(args: &[String]) -> Res<()> {
     }
     if !own() || location().join("stop").exists() {
         return Err("Please run the original setup file to repair Zeph Companion.".into());
+    }
+    if args.len() == 1 && matches!(mode, "--enable-chrome" | "--disable-chrome") {
+        let _setup = lock("Setup").ok_or("Close setup and try again.")?;
+        return install::set_chrome(mode == "--enable-chrome");
     }
     let quiet = mode == "--tray" || (mode == "--startup" && !install::open_at_sign_in());
     if !cfg!(qa) && matches!(mode, "" | "--open" | "--startup" | "--tray")

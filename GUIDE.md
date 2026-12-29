@@ -88,6 +88,10 @@ Automatic downloads and filename previews start off. Automatic downloads work wh
 - **Zeph > Reload Zeph** opens the inbox again. Save any drafts first.
 - **Zeph > Open in browser** opens an independent browser session. Signing in there does not sign in the desktop app. If your sign-in provider rejects embedded windows, use Zeph in a supported browser. The standalone app needs its own successful sign-in for tray alerts.
 
+## Optional extension for Chrome and Brave
+
+Follow the [Chrome and Brave instructions](CHROME-LOCAL.md) on each PC. The Windows updater and browser updates work separately. The desktop app's **Browser add-on** installer handles Zen and Firefox. See the [extension privacy policy](PRIVACY.md) for what passes between the browser and your PC.
+
 ## Optional add-on for Zen and Firefox
 
 Zeph Companion Desktop works on its own. Install the add-on only if you want right-click sharing and a toolbar file count. **Sign in to the Windows app only.** The add-on needs no browser login, open Zeph tab, pairing or extra Zeph device slot.

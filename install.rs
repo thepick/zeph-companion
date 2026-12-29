@@ -523,6 +523,31 @@ fn apply(start: bool,automatic:bool) -> Res<bool> {
     del(&dir.join("stop"))?;
     Ok(paused.as_ref().is_some_and(|p| p.2))
 }
+const CHROME_HOST: &str = r"Google\Chrome\NativeMessagingHosts\local.zeph.status";
+pub fn chrome_enabled() -> bool {
+    let file = location().join("chrome-host.json");
+    file.is_file() && get(CHROME_HOST, "").ok().flatten() == Some(path(&file))
+}
+pub fn set_chrome(enable: bool) -> Res<()> {
+    guard()?;
+    let file = location().join("chrome-host.json");
+    let target = path(&file);
+    if enable {
+        check(CHROME_HOST, "", &target)?;
+        let manifest = format!(
+            r#"{{"name":"local.zeph.status","description":"Zeph Companion Desktop","path":"{}","type":"stdio","allowed_origins":["{}"]}}"#,
+            path(&exe()).replace('\\', "\\\\"), CHROME_ORIGIN
+        );
+        save(&file, manifest.as_bytes())?;
+        put(CHROME_HOST, "", Some(&target))
+    } else {
+        if get(CHROME_HOST, "")? == Some(target) {
+            put(CHROME_HOST, "", None)?;
+            unsafe { prune(key(CHROME_HOST).as_ptr()) }
+        }
+        del(&file)
+    }
+}
 fn status() -> String {
     path(&location().join("status.json"))
 }
@@ -637,7 +662,7 @@ pub fn remover() -> bool {
             .starts_with("Zeph-Remove-")
 }
 pub fn confirm_remove() -> Res<()> {
-    if dialog("Uninstall Zeph Companion and erase its local sign-in, settings and cache?\n\nYour Zeph account and downloaded files stay intact. If you installed the optional Zen or Firefox extension, remove it separately in that browser.",0x134)!=6{return Ok(())}
+    if dialog("Uninstall Zeph Companion and erase its local sign-in, settings and cache?\n\nYour Zeph account and downloaded files stay intact. Remove any optional Chrome, Zen or Firefox extension separately in each browser.",0x134)!=6{return Ok(())}
     remove(false)
 }
 pub fn remove(keep: bool) -> Res<()> {
@@ -665,6 +690,7 @@ pub fn remove(keep: bool) -> Res<()> {
         set_start(false)?
     }
     clear_verb(false)?;
+    set_chrome(false)?;
     if get(HOST, "")? == Some(status()) {
         put(HOST, "", None)?;
         unsafe { prune(key(HOST).as_ptr()) }
@@ -703,6 +729,7 @@ pub fn remove(keep: bool) -> Res<()> {
                 | "WebView2-License"
                 | "WebView2-Notice"
                 | "status"
+                | "chrome-host"
                 | "failed-update"
                 | updates::CHECK_FILE
                 | "new-file"
@@ -732,7 +759,7 @@ pub fn remove(keep: bool) -> Res<()> {
         sleep(100)
     }
     if exe().exists() {
-        return Err("Close Zen and Firefox, then retry uninstall.".into());
+        return Err("Close Chrome, Zen and Firefox, then retry uninstall.".into());
     }
     del(&d.join("stop"))?;
     for (name, v) in entries() {

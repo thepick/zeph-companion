@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Zeph Companion",
+  "version": "0.1.0",
+  "description": "Open the Windows inbox and prepare drafts from links, image addresses or selected text. Requires Zeph Companion Desktop.",
+  "incognito": "not_allowed",
+  "icons": {
+    "256": "icon.png"
+  },
+  "permissions": [
+    "contextMenus",
+    "nativeMessaging",
+    "alarms"
+  ],
+  "action": {
+    "default_title": "Zeph Companion Desktop • Open inbox and view new files",
+    "default_icon": "icon.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "minimum_chrome_version": "120",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtWoL0m49K4aqRkoJe9C6H36gbyVE0w1FY57h4q6Q6SVV2PRmmKH5ykdnI6bBDytNtR2Sr80SoX5Uut56dT+FIHUDns/R2WgLKqR5qW3vf7CVIA2N2tvz3M5S3BYyuJes/8YP5It/MEYEskxyxi/pkCygpcmbzg2QjIKtFdlQ2gdz3bz0tFNs20sdXM1M8H9i+ryS9MaxwGsvUACxd2HQrSyNhE1aYZhawhZFl2dd7rNVCLR6R5tj4l6EJ5wQLiII41GhhZSvjyH7JcN5xTHBvVvK+lJAHZu6KKr2N7juFWppPKKd2dBS+6AyBwClkxIPzYJ4MgL3kYmRDF3HdtQfwwIDAQAB"
+}

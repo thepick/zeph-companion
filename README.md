@@ -1,6 +1,6 @@
 # Zeph Companion Desktop (Unofficial)
 
-> **This is an independent personal project.** I’m not affiliated with Zeph, its website, or the team behind it. The Zeph team doesn’t develop, sponsor, endorse, or support this Windows app or its optional Firefox and Zen add-on.
+> **This is an independent personal project.** I’m not affiliated with Zeph, its website, or the team behind it. The Zeph team doesn’t develop, sponsor, endorse, or support this Windows app or its optional browser extensions.
 
 I built this for my own use because I wanted to send files straight from File Explorer and see when new files arrived without keeping a browser tab open.
 
@@ -8,7 +8,7 @@ I built this for my own use because I wanted to send files straight from File Ex
 
 - Right-click files in File Explorer to prepare a transfer. Check the destination before you press **Send**.
 - See new file counts in the Windows tray and choose whether to download incoming files automatically.
-- Open the desktop inbox from Firefox or Zen, even when there are no new files. The optional add-on also lets you share links, image addresses, and selected text.
+- Open the desktop inbox from Firefox, Zen, Chrome or Brave, even when there are no new files. The optional extension can prepare drafts from links, image addresses and selected text.
 
 ## Get started
 
@@ -16,7 +16,7 @@ I built this for my own use because I wanted to send files straight from File Ex
 2. Run setup. **Desktop app only** is enough unless you want the browser add-on. On Windows 11, choose **No** for the optional experimental menu package to keep **Send to Zeph** under **Show more options**.
 3. Sign in to the [official Zeph website](https://app.zeph.to/) inside the desktop window. The app uses Microsoft WebView2. The add-on requires no separate sign-in.
 
-Desktop updates are automatic by default. See the [user guide](GUIDE.md) for settings, privacy, troubleshooting, and removal, or [build from source](BUILD.md).
+Desktop updates are automatic by default. For Chrome and Brave, see [one-time browser setup](CHROME-LOCAL.md) and [extension privacy](PRIVACY.md). The Windows installer leaves your browser extensions alone. See the [user guide](GUIDE.md) or [build from source](BUILD.md).
 
 ## Why Windows 11 asks for administrator approval
 

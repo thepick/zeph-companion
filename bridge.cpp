@@ -81,13 +81,18 @@ API void test_panel(int id){
 }
 API void simulated_inbox(){
  if(web)web->ExecuteScript(LR"JS((()=>{
+   const old=document.querySelector('[data-testid="compose-sheet"]');
+   if(old){old.remove();return;}
    history.replaceState(null,'','/');let b=document.createElement('button');b.dataset.shortcut='new';b.hidden=true;document.body.append(b);
    b.addEventListener('click',()=>{
      const sheet=document.createElement('div');sheet.dataset.testid='compose-sheet';
      sheet.innerHTML='<textarea aria-describedby="compose-kind"></textarea><button>Send</button>';
      const field=sheet.firstElementChild;
      field.addEventListener('input',()=>window.chrome.webview.postMessage(
-       field.value==='Zeph sample <b>literal</b> & 100%\nไทย ☃'?'fixture-text':'fixture-mismatch'));
+       field.value==='Zeph sample <b>literal</b> & 100%\nไทย ☃'?'fixture-text':
+       field.value==='Zeph sample <b>literal</b> & 100% ไทย ☃'?'fixture-chrome':
+       field.value==='https://example.org/zeph?q=1&b=two'?'fixture-link':
+       field.value==='https://example.org/icon.png'?'fixture-image':'fixture-mismatch'));
      sheet.lastElementChild.onclick=()=>window.chrome.webview.postMessage('fixture-submit');
      document.body.append(sheet);
    });
@@ -125,7 +130,7 @@ API void simulate(){
 #endif
 static void fixture_message(LPCWSTR msg){
 #ifdef QA
- if(!wcscmp(msg,L"fixture-text")||!wcscmp(msg,L"fixture-submit")||!wcscmp(msg,L"fixture-mismatch"))
+ if(!wcscmp(msg,L"fixture-text")||!wcscmp(msg,L"fixture-chrome")||!wcscmp(msg,L"fixture-link")||!wcscmp(msg,L"fixture-image")||!wcscmp(msg,L"fixture-submit")||!wcscmp(msg,L"fixture-mismatch"))
   std::wofstream(std::filesystem::path(prefs::installRoot).parent_path()/L"qa-contents.log",std::ios::app)<<msg<<std::endl;
  if(!wcscmp(msg,L"fixture-5"))event(71);
  if(!wcsncmp(msg,L"qa:",3))SetWindowTextW(mainwin,msg);

@@ -1,1 +1,3 @@
-Zeph now has medium-sized arrowheads and slightly rounded corners in the tray, File Explorer, Settings, and the browser toolbar.
+Chrome and Brave can now connect to Zeph Companion with an optional extension.
+Open your inbox from the toolbar or right-click links, image addresses and selected text to prepare a draft.
+Enable the browser connection once per PC. See the Chrome and Brave instructions on GitHub.
