@@ -1,3 +1,3 @@
-Mirror Android notifications in the bottom-right corner of your screen.
-Enable mirroring in Zeph on Android and turn on Phone notifications in Companion under Settings > Notifications.
-Popups show the app name. Message previews stay hidden unless you turn them on.
+Choose separate durations for phone and other alerts in Settings > Notifications > Placement and timing.
+Pick a preset, enter 1 to 300 seconds, or choose Until dismissed. Use Show test to preview either timer.
+Phone popups can now stay open beyond 10 seconds and close when Zeph reports their removal from Android.
