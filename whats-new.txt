@@ -1,3 +1,3 @@
-Choose separate durations for phone and other alerts in Settings > Notifications > Placement and timing.
-Pick a preset, enter 1 to 300 seconds, or choose Until dismissed. Use Show test to preview either timer.
-Phone popups can now stay open beyond 10 seconds and close when Zeph reports their removal from Android.
+Phone and desktop notifications now stack. Close one alert without dismissing the others.
+When the screen fills up, select +N more to see waiting alerts. Timers pause while alerts are hidden.
+Locking Windows clears all mirrored phone alerts, including those waiting to appear.
