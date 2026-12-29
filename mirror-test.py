@@ -122,5 +122,12 @@ with sync_playwright() as p:
  run("chrome.webview.message({data:{phoneGeneration:'1',phoneActive:'1'}})")
  run("Object.defineProperty(Notification,'permission',{value:'granted'});permissionStatus.dispatchEvent(new Event('change'))")
  assert page.evaluate("sent.includes('phone:reset:1')"),'held alert survived permission change on quiet page'
+ fresh()
+ run("""Object.defineProperty(navigator,'permissions',{value:undefined});
+ ws.fire('fallback');render('fallback')""")
+ run("chrome.webview.message({data:{phoneGeneration:'1',phoneActive:'1'}})")
+ run("void Object.defineProperty(Notification,'permission',{value:'granted'})")
+ page.wait_for_function("sent.includes('phone:reset:1')",timeout=5000)
+ assert not errors,errors
  print('PASS mirror matching, redaction, permissions, stale sessions and ambiguity')
  b.close()

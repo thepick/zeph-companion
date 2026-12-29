@@ -4,7 +4,8 @@ function app(origin="https://app.zeph.to", frame=false) {
  const events=[],items=[],listeners={};
  let callback,logged=false;
  const window={chrome:{webview:{postMessage:v=>events.push(v),addEventListener:(k,v)=>listeners[k]=v}}};window.top=frame?{}:window;
- const ctx={window,Blob,File,clearTimeout,setTimeout:()=>{},location:{origin,pathname:"/login"},navigator:{onLine:true},addEventListener:(k,v)=>listeners[k]=v,
+ const ctx={window,Blob,File,clearTimeout,setTimeout:()=>{},clearInterval,setInterval:()=>{},
+  location:{origin,pathname:"/login"},navigator:{onLine:true},addEventListener:(k,v)=>listeners[k]=v,
   MutationObserver:class{constructor(f){callback=f}observe(){}},
   document:{body:{appendChild(){}},createElement:()=>({remove(){},addEventListener(k,f){this.change=f}}),querySelectorAll:()=>items,querySelector:s=>logged&&s.includes("data-shortcut")?{}:null}};
  window.WebSocket=class{addEventListener(k,fn){this[k]=fn}};ctx.localStorage={getItem:key=>key==="zeph_device_id"?"me":null}; vm.runInNewContext(script,ctx);
