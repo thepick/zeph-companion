@@ -82,7 +82,12 @@ Automatic downloads and filename previews start off. Automatic downloads work wh
 
 ## Android phone notifications (experimental)
 
-Enable mirroring and choose which apps to forward in Zeph on Android. In Companion, open **Settings → Notifications** and turn on **Phone notifications**. Leave the signed-in inbox running in the background or tray. Companion requires a saved block on the Zeph website’s own notification permission in its desktop profile to avoid duplicate or unredacted popups. It never changes this permission. If Zeph has permission, it may show its own alerts.
+Starting with Windows version **2026.12.29.1947**, you can show notifications from your Android phone without installing a browser extension.
+
+1. Sign in to the same Zeph account on both devices. In Zeph on Android, open **Settings → Notification Mirroring**. Review **App Filter** and exclude sensitive apps. Grant Android notification access if you want Zeph to forward notifications, then enable mirroring.
+2. In the Companion window, choose **Block** if the Zeph website asks to show notifications. Companion only shows phone popups when the website’s notification permission is blocked in its desktop profile. It leaves that permission unchanged. If you allow the website to send notifications, its own alerts may include message text.
+3. In Companion, open **Settings → Notifications**. Enable **Show notifications** and **Phone notifications**. Leave the signed-in inbox running in the background or tray.
+4. Trigger a harmless reminder from an app you allow. If nothing appears, check the phone filter, the website permission and whether Windows is suppressing alerts during a full-screen activity.
 
 The phone popup shows the app name at the bottom right of your selected screen. **Show message previews** adds the short line Zeph displays. It can contain private messages, names or codes. Both switches start off. Filename previews are independent. These settings apply only to Companion popups. Zeph can still show content inside its own window.
 
