@@ -102,7 +102,7 @@ Image sharing uses the image address. For an actual image file, save it first an
 
 ### Automatic browser updates
 
-**Open the inbox from the toolbar.** With add-on **2026.12.29.1258** and the matching Windows app, click the toolbar icon to open or focus the desktop inbox. The local file count clears when the inbox is ready and in front. If a draft or sign-in screen is in the way, finish or dismiss it first. Hover over the icon for help if the number stays visible. Opening the inbox leaves account-wide **Mark all as read** up to you.
+**Open the inbox from the toolbar.** With add-on **2026.12.29.1401** and the matching Windows app, click the toolbar icon to open or focus the desktop inbox. The local file count clears when the inbox is ready and in front. If a draft or sign-in screen is in the way, finish or dismiss it first. Hover over the icon for help if the number stays visible. Opening the inbox leaves account-wide **Mark all as read** up to you.
 
 **Already using 0.3.1 or earlier?** Update the Windows app first. In each browser profile that uses the add-on, run **Settings > Advanced > Browser add-on > Set up** once and approve the newer version. Keep your existing add-on installed. For a manual upgrade, choose the dated **.xpi** from the [release](https://github.com/thepick/zeph-companion/releases) using **Install Add-on From File**. New installs already include the GitHub update address.
 
