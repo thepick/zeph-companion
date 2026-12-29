@@ -322,7 +322,11 @@ fn upgrade() -> Res<bool> {
     let mut replacements=Vec::new();
     struct Temp(PathBuf);
     impl Drop for Temp {fn drop(&mut self){let _=del(&self.0);}}
+    // Only migrate opted-in installs. Stage the host with the other assets
+    // so automatic rollback also restores its previous extension allowlist.
+    let chrome = chrome_enabled().then(chrome_manifest);
     for (dest,data) in ASSETS.iter().map(|(n,d)|(location().join(n),*d))
+        .chain(chrome.as_ref().map(|m| (location().join("chrome-host.json"), m.as_bytes())))
         .chain(std::iter::once((exe(),payload.as_slice()))) {
         let previous=fs::read(&dest).map_err(err)?;
         if previous==data {continue}
@@ -499,6 +503,9 @@ fn apply(start: bool,automatic:bool) -> Res<bool> {
         for (name, bytes) in ASSETS {
             save(&dir.join(name), bytes)?
         }
+        if repair && chrome_enabled() {
+            save(&dir.join("chrome-host.json"), chrome_manifest().as_bytes())?;
+        }
         verify()?;
         for (name, val) in entries() {
             put(UN, name, Some(&val))?
@@ -528,17 +535,19 @@ pub fn chrome_enabled() -> bool {
     let file = location().join("chrome-host.json");
     file.is_file() && get(CHROME_HOST, "").ok().flatten() == Some(path(&file))
 }
+fn chrome_manifest() -> String {
+    format!(
+        r#"{{"name":"local.zeph.status","description":"Zeph Companion Desktop","path":"{}","type":"stdio","allowed_origins":["{}"]}}"#,
+        path(&exe()).replace('\\', "\\\\"), CHROME_ORIGINS.join("\",\"")
+    )
+}
 pub fn set_chrome(enable: bool) -> Res<()> {
     guard()?;
     let file = location().join("chrome-host.json");
     let target = path(&file);
     if enable {
         check(CHROME_HOST, "", &target)?;
-        let manifest = format!(
-            r#"{{"name":"local.zeph.status","description":"Zeph Companion Desktop","path":"{}","type":"stdio","allowed_origins":["{}"]}}"#,
-            path(&exe()).replace('\\', "\\\\"), CHROME_ORIGIN
-        );
-        save(&file, manifest.as_bytes())?;
+        save(&file, chrome_manifest().as_bytes())?;
         put(CHROME_HOST, "", Some(&target))
     } else {
         if get(CHROME_HOST, "")? == Some(target) {

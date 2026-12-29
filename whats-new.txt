@@ -1,3 +1,2 @@
-Chrome and Brave can now connect to Zeph Companion with an optional extension.
-Open your inbox from the toolbar or right-click links, image addresses and selected text to prepare a draft.
-Enable the browser connection once per PC. See the Chrome and Brave instructions on GitHub.
+The optional Chrome and Brave connection now recognizes the Chrome Web Store edition of Zeph Companion.
+Existing preview connections update automatically. Install the store extension once in each browser profile when available.

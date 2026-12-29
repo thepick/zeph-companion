@@ -170,11 +170,14 @@ fn handoff(draft:Option<&str>)->bool{
     }
     false
 }
-const CHROME_ORIGIN: &str = "chrome-extension://caanicidjjicigejjcomidplfmdgclmg/";
+const CHROME_ORIGINS: [&str; 2] = [
+    "chrome-extension://caanicidjjicigejjcomidplfmdgclmg/", // Unpacked preview
+    "chrome-extension://ejiepohheonokemckhoggofjoifdhlpp/", // Chrome Web Store
+];
 fn native(args: &[String]) -> io::Result<()> {
     // Chrome starts the host from a service worker, without a parent window.
     let valid = match args {
-        [origin, window] if origin == CHROME_ORIGIN && window == "--parent-window=0" =>
+        [origin, window] if CHROME_ORIGINS.contains(&origin.as_str()) && window == "--parent-window=0" =>
             install::chrome_enabled(),
         [manifest, id] => id == EXT && Path::new(manifest) == location().join("status.json"),
         _ => false,
@@ -185,7 +188,7 @@ fn native(args: &[String]) -> io::Result<()> {
     let mut len=[0;4];
     io::stdin().read_exact(&mut len)?;
     let size=u32::from_le_bytes(len) as usize;
-    let chrome = args[0] == CHROME_ORIGIN;
+    let chrome = CHROME_ORIGINS.contains(&args[0].as_str());
     let envelope = if chrome { b"{\"command\":}".len() } else { 0 };
     if size==0||size>3*32768+8+envelope{return Err(io::ErrorKind::InvalidData.into())}
     let mut buf=vec![0;size];

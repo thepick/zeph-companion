@@ -11,9 +11,17 @@ The optional extension opens the Windows inbox, shows a local unread file count 
 Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Zeph Companion Desktop\Zeph.exe" -ArgumentList '--enable-chrome' -Wait
 ```
 
-## Load the development version
+## Install the Chrome Web Store version
+
+Use Windows companion version **2026.12.29.1516** or later. If you already enabled the unpacked preview, the Windows update refreshes the connection for you. Otherwise, run the command above once per Windows account.
+
+Once Google approves the unlisted extension, open the direct store link in each Chrome or Brave profile where you want to use it. Disable the unpacked preview first to avoid duplicate menus. Install **Zeph Companion (Unofficial)** from the store, pin it and click the icon to check that your inbox opens. The browser handles future updates to that copy. The unpacked preview cannot switch to the store version automatically.
+
+## Load the development version instead
 
 From the project folder, run `python build-chrome.py` to create **Chrome-unpacked**. Open `chrome://extensions` or `brave://extensions`, enable **Developer mode**, click **Load unpacked** and select that folder. Leave it in place. Pin Zeph Companion from the Extensions menu.
+
+## Use either version
 
 Click the icon to open the inbox, even with no unread files. Sign in through the desktop app. On a regular HTTP or HTTPS page, right-click a link, an image with a web address, or selected text. For images, only the address is shared. Check the desktop draft and destination before pressing **Send**. Clear the text before closing a draft you want to discard.
 
@@ -27,7 +35,7 @@ The extension uses the browser's context menu, local native messaging and an ala
 
 Windows updates arrive through GitHub. The unpacked extension has no automatic store updates. Its local ID is `caanicidjjicigejjcomidplfmdgclmg`. Store builds require a separate installation and a matching desktop version.
 
-## Remove the preview connection
+## Remove the Chrome and Brave connection
 
 Remove the extension from `chrome://extensions`, then run the command below. This leaves the Windows desktop app and any Zen or Firefox connection installed.
 

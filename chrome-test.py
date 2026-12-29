@@ -178,19 +178,26 @@ try:
     assert not chrome_file.exists()
     enable()
     descriptor=json.loads(chrome_file.read_bytes())
-    origin,=descriptor['allowed_origins']
+    origin,store=descriptor['allowed_origins']
+    assert store=='chrome-extension://ejiepohheonokemckhoggofjoifdhlpp/'
+    chrome_file.write_text(json.dumps(dict(descriptor,allowed_origins=[origin])),encoding='utf8')
+    run('--trial-install')
+    assert json.loads(chrome_file.read_bytes())==descriptor
     assert descriptor['path']==str(app) and descriptor['type']=='stdio'
     parent='--parent-window=0'
     rejects(origin+'other',parent)
+    rejects(store+'other',parent)
     rejects(origin,'--parent-window=1')
     rejects(origin,parent,'extra')
     enable(False)
     rejects(origin,parent)
+    rejects(store,parent)
     enable()
-    p=native(origin,parent)
-    send(p,{'command':'badge'})
-    assert frame(p)==0
-    p.stdin.close();assert p.wait(4)==0
+    for identity in (origin,store):
+        p=native(identity,parent)
+        send(p,{'command':'badge'})
+        assert frame(p)==0
+        p.stdin.close();assert p.wait(4)==0
     for bad in ('open-inbox',{'command':'open-inbox','other':1},{'command':'draft:%00'},{'command':'draft:'+'a'*32769}):
         p=native(origin,parent)
         send(p,bad)
@@ -198,7 +205,8 @@ try:
         assert not getwindow()
     (root/'chrome-host.647.tmp').write_bytes(b'partial')
     print('PASS desktop opt-in, exact origin, arguments and badge',flush=True)
-    with registration():chrome_test()
+    if '--host-only' not in sys.argv:
+        with registration():chrome_test()
 finally:
     if getwindow():
         signal(getwindow(),9)
