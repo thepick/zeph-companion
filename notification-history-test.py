@@ -92,8 +92,11 @@ try:
  before=count.read_bytes()
  panel=show()
  capture(panel,'history-native')
+ assert not uia(panel,"""$box=Find-UIItem 'New only' 'CheckBox'
+ $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()""")
  click(panel,'Mark reviewed')
  assert all(r[2]=='0' for r in rows()) and count.read_bytes()==before
+ click(panel,'Reset filters and search')
  click(panel,'Delete Files received')
  assert len(rows())==2 and count.read_bytes()==before
  locked(True)

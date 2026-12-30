@@ -4,8 +4,11 @@ exec(Path('notification-history-test.py').read_text(encoding='utf8').split("run(
 def popups():
  handles=[]
  def visit(hwnd,_):
-  if w.GetClassName(hwnd)=='ZephCompanionNoticeWindow' and win32process.GetWindowThreadProcessId(hwnd)[1]==p.pid:
-   handles.append(hwnd)
+  try:
+   if w.GetClassName(hwnd)=='ZephCompanionNoticeWindow' and win32process.GetWindowThreadProcessId(hwnd)[1]==p.pid:
+    handles.append(hwnd)
+  except w.error as exc:
+   if exc.winerror!=1400:raise  # A popup may close during enumeration.
  w.EnumWindows(visit,None)
  return handles
 run('--trial-install')

@@ -17,7 +17,9 @@ void update(){
  wstring data=L"{\"history\":true,\"enabled\":";
  data+=on(L"history")?L"true":L"false";
  data+=L",\"dark\":";data+=prefs::dark()?L"true":L"false";
- data+=L",\"status\":"+prefs::quote(status())+L",\"entries\":[";
+ const auto state=status();
+ data+=L",\"attention\":";data+=state.attention?L"true":L"false";
+ data+=L",\"status\":"+prefs::quote(state.text)+L",\"entries\":[";
  for(auto i=entries.rbegin();i!=entries.rend();++i){
   if(i!=entries.rbegin())data+=L",";
   auto body=i->body;

@@ -1,3 +1,3 @@
-Phone previews now show the app, sender or title, and full message when available. If previews are on, more private text may appear.
-Choose Next page to read long messages. Change Phone notification duration under Notifications > Timing & position for more time.
-Your settings stay the same. Saved history still uses only the short preview. Android may hide sensitive text.
+Use New only with search and category filters to find new alerts in Notification history.
+Reset an empty search in one step. The compact window now leaves more room for alerts.
+History keeps your place as new alerts arrive. Mark reviewed and Clear all still include hidden alerts.

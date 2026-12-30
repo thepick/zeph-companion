@@ -94,9 +94,9 @@ History is off by default. Open **Settings → Notifications → History** and t
 
 History starts empty and records new alerts while Companion is running, the inbox has identified the device and Windows is unlocked. It cannot retrieve older Android notifications. Phone alerts require [phone mirroring](#android-phone-notifications-experimental). Test popups are excluded.
 
-Choose **Zeph → Notification history**, or right-click the tray icon and choose **Notification history**. You can also use **Open history** in notification settings. The newest alerts appear first, with local times. Search the list or choose **Phone**, **Files & transfers** or **System**. Dismissing a popup or removing an alert on your phone leaves its history entry in place. Opening history leaves your inbox and file badge alone.
+Choose **Zeph → Notification history**, or right-click the tray icon and choose **Notification history**. You can also use **Open history** in notification settings. The newest alerts appear first, with local times. Combine search with **New only** and a category (**Phone**, **Files & transfers** or **System**). The footer shows how many alerts match. If none match, choose **Reset filters and search** to see the full list. Dismissing a popup or removing an alert on your phone leaves its history entry in place. Opening history leaves your inbox and file badge alone.
 
-- **Mark reviewed** removes the New label from all current entries, including filtered results. It leaves newer arrivals alone.
+- **Mark reviewed** removes the New label from all current entries, including alerts hidden by filters. Newer arrivals keep their New label. Your file count stays the same.
 - The trash button deletes one entry. **Clear all** asks for confirmation and covers all filters. Alerts received during confirmation stay in the list. These actions affect only Companion’s local history.
 - The default limit is 200 entries or 24 hours, whichever comes first. Choose 1 hour, 6 hours, 24 hours, 3 days, 7 days or **Until cleared**. The entry limit still applies. You can choose 50, 100, 200 or 500 entries. Older entries expire while running or when history next opens for that account.
 

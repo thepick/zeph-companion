@@ -1,7 +1,7 @@
 """Offline WebView-shaped tests for the local notification history page."""
 from pathlib import Path
 import time
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parent
 HTML = ROOT / "notification-history.html"
@@ -30,7 +30,7 @@ with sync_playwright() as pw:
     page.get_by_text("History is unavailable.").wait_for()
     assert page.evaluate("window.__messages") == ["ready"]
     def send(entries=ENTRIES, **changes):
-        state = {"history": True, "enabled": True, "dark": False, "status": "Local storage ready", "entries": entries}
+        state = {"history": True, "enabled": True, "dark": False, "status": "Saved on this PC for this account.", "attention": False, "entries": entries}
         state.update(changes)
         page.evaluate("data=>window.__sendHistory(data)", state)
 
@@ -93,7 +93,7 @@ with sync_playwright() as pw:
     send([], enabled=False, status="")
     assert page.get_by_text("No notifications yet").is_visible()
     assert page.locator("#state").inner_text() == "History is off. Turn it on in Settings to save new alerts."
-    assert page.locator("#privacy").inner_text() == "History is off. Turn it on in Settings to save new alerts."
+    assert page.get_by_text("History is off.", exact=False).count() == 1
     assert page.get_by_role("button", name="Clear all", exact=True).is_disabled()
     assert page.get_by_role("button", name="Mark reviewed").is_disabled()
     send(ENTRIES, dark=True)
@@ -105,7 +105,68 @@ with sync_playwright() as pw:
     page.set_viewport_size({"width": 385, "height": 340})
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     assert page.get_by_role("button", name="Mark reviewed").is_visible()
-    assert page.locator(".list-wrap").bounding_box()["height"] >= 48
+    def in_view(selector):
+        return page.locator(selector).first.evaluate("""el=>{
+          const r=el.getBoundingClientRect();
+          const clip=el.closest('#listWrap')?.getBoundingClientRect();
+          return r.width>0 && r.height>0 && r.left>=0 && r.right<=innerWidth &&
+            r.top>=Math.max(0,clip?.top || 0) && r.bottom<=Math.min(innerHeight,clip?.bottom || innerHeight);
+        }""")
+
+    assert in_view(".entry-title") and in_view(".entry-body")
+    assert in_view("#state") and in_view("#count") and page.locator("#scope").is_hidden()
+    expect(page.locator("#clear")).to_have_accessible_description("", timeout=500)
+    expect(page.locator("#review")).to_have_accessible_description("Reviewing alerts leaves your file count unchanged.")
+    new_only = page.get_by_role("checkbox", name="New only")
+    new_only.focus()
+    page.keyboard.press("Space")
+    assert cards.count() == 2 and in_view("#scope")
+    expect(page.locator("#clear")).to_have_accessible_description("Mark reviewed and Clear all include hidden alerts.")
+    page.get_by_role("button", name="Files & transfers").click()
+    search.fill("science")
+    assert cards.count() == 1 and in_view(".entry-title")
+    assert page.locator("#count").inner_text() == "1 of 3 notifications"
+    page.locator("#review").click()
+    assert page.evaluate("window.__messages.at(-1)") == "review:system-new"
+    page.locator("#clear").click()
+    assert page.locator(".shell").evaluate("el=>el.inert")
+    page.keyboard.press("Shift+Tab")
+    assert page.evaluate("document.activeElement.id") == "confirmClear"
+    page.keyboard.press("Escape")
+    search.fill("missing")
+    assert in_view("#resetFilters")
+    send(attention=True, status="Session only. Zeph could not confirm the account. Temporary entries clear when the account is confirmed.")
+    assert in_view("#state") and in_view("#resetFilters")
+    page.locator("#resetFilters").focus()
+    send(dark=True)
+    assert page.evaluate("document.activeElement.id") == "resetFilters"
+    page.keyboard.press("Enter")
+    assert cards.count() == 3 and not new_only.is_checked() and not search.input_value()
+    assert page.evaluate("document.activeElement.id") == "search" and page.locator("#scope").is_hidden()
+    warning = "History storage is unavailable. Recent changes may only last this session."
+    send(status=warning, attention=True)
+    assert in_view("#state") and page.locator("#state").inner_text() == warning
+    send(ENTRIES, enabled=False, status="Notification history is off.")
+    assert not cards.count() and page.locator("#review").is_disabled()
+    many = [dict(ENTRIES[0], id=str(i)) for i in range(30)]
+    send(many)
+    page.set_viewport_size({"width": 704, "height": 675})
+    assert page.locator(".toolbar").bounding_box()["height"] < 70
+    assert in_view("article:nth-of-type(4)")
+    # Incoming notifications must not push the focused delete button off screen.
+    cards.nth(3).locator("button").focus()
+    send([*ENTRIES, *many])
+    assert page.evaluate("document.activeElement.closest('article').dataset.id") == "3"
+    assert in_view("article[data-id='3'] button")
+    search.focus()
+    send(many)
+    anchor = cards.nth(12)
+    anchor.evaluate("el=>el.scrollIntoView({block:'start'})")
+    page.locator("#listWrap").evaluate("el=>el.scrollTop+=25")
+    y = anchor.bounding_box()["y"]
+    send([ENTRIES[1], *many])
+    assert abs(cards.nth(13).bounding_box()["y"] - y) < 1
+    send(dark=True)
     page.set_viewport_size({"width": 390, "height": 800})
     page.screenshot(path=str(ROOT / "notification-history-narrow.png"), full_page=True)
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")

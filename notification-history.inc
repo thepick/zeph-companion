@@ -180,13 +180,15 @@ void incoming(int count){
  if(count==0)record(L"files",L"New item",L"Open Zeph to view it.");
  else record(L"files",L"Files received",count==1?L"1 new file":std::to_wstring(count)+L" new files",name);
 }
-wstring status(){
- if(purgePending)return L"History deletion pending. Close any program using the file. Zeph will retry.";
- if(!on(L"history"))return L"Notification history is off.";
- if(storageError)return L"History storage is unavailable. Recent changes may only last this session.";
- if(sessionDevice.empty())return L"Waiting for the signed-in inbox. Saved history stays hidden.";
- if(owner.empty())return L"Session only. Zeph could not confirm the account. Temporary entries clear when the account is confirmed.";
- return saves()?L"Saved on this PC for this account.":L"Session only. History clears when you exit Zeph.";
+struct PanelStatus { const wchar_t* text; bool attention=true; };
+PanelStatus status(){
+ if(purgePending)return {L"History deletion pending. Close any program using the file. Zeph will retry."};
+ if(!on(L"history"))return {L"Notification history is off."};
+ if(storageError)return {L"History storage is unavailable. Recent changes may only last this session."};
+ if(sessionDevice.empty())return {L"Waiting for the signed-in inbox. Saved history stays hidden."};
+ if(owner.empty())return {L"Session only. Zeph could not confirm the account. Temporary entries clear when the account is confirmed."};
+ if(!saves())return {L"Session only. History clears when you exit Zeph.",false};
+ return {L"Saved on this PC for this account.",false};
 }
 void command(const wstring& cmd){
  if(!on(L"history")||!unlocked()||sessionDevice.empty())return;

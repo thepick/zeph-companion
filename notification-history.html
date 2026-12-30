@@ -9,7 +9,8 @@
 :root{color-scheme:light;--bg:#f5f7fb;--onaccent:#fff;--nav:#eaf0f7;--fg:#152337;--muted:#506178;--card:#fff;--line:#dce3ec;--accent:#005fa8;--tangerine:#b94d00;--active:#d7e7fd;--control:#f8faff;--outline:#778598;--good:#087357;--danger:#b12931;--shadow:0 2px 3px #142c4a08}
 :root.dark{color-scheme:dark;--bg:#171b23;--onaccent:#101720;--nav:#121720;--fg:#eff4fd;--muted:#b2bfd1;--card:#202731;--line:#354052;--accent:#4dafff;--tangerine:#ff8929;--active:#213c61;--control:#293340;--outline:#748398;--good:#63dbac;--danger:#ff979c;--shadow:none}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif;height:100vh;min-width:320px;overflow:hidden}button,input{font:inherit;color:inherit}button{cursor:pointer;border:0;background:transparent}button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
-.shell{height:100%;display:flex;flex-direction:column;max-width:1000px;margin:auto;padding:0 28px}
+.shell{height:100%;display:flex;flex-direction:column;max-width:1000px;margin:auto;padding:0 28px;overflow:auto}
+.shell>*{flex-shrink:0}
 .top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:23px 0 17px;border-bottom:1px solid var(--line)}
 .heading{display:flex;align-items:center;gap:14px;min-width:0}
 .mark{width:42px;height:42px;border-radius:9px;display:grid;place-items:center;background:var(--nav);color:var(--accent);flex:none}
@@ -25,22 +26,29 @@
 .button:disabled{opacity:.5;cursor:default}
 .icon-button{display:grid;place-items:center;width:36px;height:36px;border-radius:6px;color:var(--muted)}
 .icon-button:hover{background:var(--active);color:var(--fg)}svg{display:block;width:19px;height:19px;flex:none}
-.toolbar{display:flex;align-items:center;gap:12px;padding:15px 0 13px}
+#scope{margin:0 0 5px;color:var(--muted);font-size:12px}
+#count{font-weight:600;white-space:nowrap}
+.toolbar{display:flex;align-items:center;gap:12px;padding:12px 0 13px}
+.criteria{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+.new-only{display:flex;gap:7px;align-items:center;min-height:36px;cursor:pointer;font-size:13px;font-weight:550;white-space:nowrap}
+#newOnly{width:16px;height:16px;accent-color:var(--accent);margin:0;cursor:pointer}
+.search input::-webkit-search-cancel-button{display:none}
 .search{position:relative;flex:1;min-width:0}
 .search svg{position:absolute;left:11px;top:10px;color:var(--muted);width:17px;height:17px}
 .search input{width:100%;height:38px;border:1px solid var(--outline);border-radius:6px;background:var(--control);padding:7px 35px;color:var(--fg);font-size:13px}
 .search input::placeholder{color:var(--muted)}
 .search .clear-search{position:absolute;right:5px;top:3px;width:30px;height:30px;border-radius:5px;color:var(--muted);display:none}
 .search.has-value .clear-search{display:grid;place-items:center}
-.filters{display:flex;gap:5px;overflow:auto;scrollbar-width:thin}
+.filters{display:flex;gap:5px;flex-wrap:wrap}
 .filter{white-space:nowrap;padding:8px 11px;border-radius:6px;color:var(--muted);font-size:13px;font-weight:550}
 .filter:hover{background:var(--nav);color:var(--fg)}
-.filter[aria-pressed=true]{color:var(--accent);background:var(--active)}
-.list-wrap{min-height:0;overflow:auto;scrollbar-gutter:stable;padding:1px 1px 14px}
-#state{display:flex;align-items:center;gap:9px;margin:0 0 9px;padding:10px 13px;border:1px solid var(--line);border-radius:7px;background:var(--nav);font-size:12px;color:var(--muted)}
-#state:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--good);flex:none}
-#state.off:before{background:var(--outline)}
-#state.error:before{background:var(--danger)}
+.filter[aria-pressed=true]{color:var(--accent);background:var(--active);text-decoration:underline;text-underline-offset:4px}
+.filter:focus-visible{outline-offset:1px}
+.list-wrap{flex:1;min-height:54px;overflow:auto;scrollbar-gutter:stable;padding:1px 1px 14px}
+#state{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+#state:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--good);flex:none}
+#state.attention{color:var(--fg);background:var(--nav);padding:7px 9px;border-radius:6px}
+#state.attention:before{background:var(--tangerine)}
 .day{font-size:12px;font-weight:650;color:var(--muted);padding:12px 3px 7px}
 .entry{display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:start;gap:12px;padding:13px 13px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);box-shadow:var(--shadow);margin-bottom:8px}
 .entry.fresh{border-left:3px solid var(--tangerine);padding-left:11px}
@@ -61,8 +69,7 @@
 .empty svg{color:var(--accent);width:34px;height:34px;margin:0 auto 12px}
 .empty strong{color:var(--fg);font-size:15px}
 .empty p{margin:5px 0 0;font-size:13px}
-.footer{border-top:1px solid var(--line);padding:10px 0;display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--muted);font-size:11px}
-.footer span{overflow-wrap:anywhere}
+.footer{border-top:1px solid var(--line);padding:10px 0;display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--muted);font-size:12px}
 .modal-backdrop{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:#10172370;padding:20px}
 .modal-backdrop[hidden]{display:none}
 .dialog{width:min(100%,390px);border:1px solid var(--line);border-radius:10px;background:var(--card);box-shadow:0 18px 55px #0005;padding:20px}
@@ -70,7 +77,9 @@
 .dialog p{color:var(--muted);font-size:13px;margin:0 0 18px}
 .dialog-actions{display:flex;justify-content:flex-end;gap:8px}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-.list-wrap{flex:1}
+#resetFilters{justify-self:center;margin-top:14px}
+.dialog{max-height:100%;overflow:auto}
+@media(max-width:670px){.toolbar{align-items:stretch;flex-direction:column;gap:9px;padding:12px 0 10px}}
 @media(max-width:670px){.top{flex-wrap:wrap}
 .actions{flex-wrap:wrap}
 .shell{padding:0 16px}
@@ -78,8 +87,6 @@
 .mark{width:36px;height:36px}
 .title{font-size:21px}
 .heading{gap:10px}
-.toolbar{align-items:stretch;flex-direction:column;gap:9px;padding:12px 0 10px}
-.filters{order:2}
 .entry{grid-template-columns:34px minmax(0,1fr);gap:10px;padding:11px}
 .entry.fresh{padding-left:9px}
 .entry-icon{width:34px;height:34px}
@@ -87,7 +94,6 @@
 .entry-meta{flex-wrap:wrap}
 .time{padding:0}
 .entry-tools .icon-button{width:30px;height:30px}
-.footer{align-items:flex-start;flex-direction:column;gap:2px}
 .actions .button{padding:7px 9px}
 .eyebrow{font-size:11px}}
 @media(max-width:390px){.shell{padding:0 11px}
@@ -97,14 +103,34 @@
 .title{font-size:19px}
 .actions{gap:3px}
 .actions .button{font-size:12px;padding:6px 7px}
-.filter{padding:7px 9px}
+.filter{padding:7px 8px}
 .entry-body{font-size:12px}}
+@media(max-width:610px){
+.actions{width:100%}
+#close{margin-left:auto}}
+@media(max-height:540px){
+.top{padding:6px 0;gap:5px}
+.eyebrow{display:none}
+.toolbar{padding:6px 0;gap:4px}
+.day{padding:2px 3px 4px}
+.entry{grid-template-columns:30px minmax(0,1fr) auto;gap:8px;padding:8px}
+.entry.fresh{padding-left:6px}
+.entry-icon{width:30px;height:30px}
+.entry-tools{grid-area:auto;align-items:center;flex-direction:column}
+.time{padding:0}
+.entry-meta{margin-top:3px}
+.empty{min-height:0;padding:3px 0}
+.empty svg,.empty:has(#resetFilters) p{display:none}
+#resetFilters{margin-top:4px}
+.footer{padding:5px 0;gap:6px;font-size:11px}
+#state.attention{padding:2px 5px}}
 @media(forced-colors:active){.mark,.entry-icon{forced-color-adjust:none;background:Canvas;color:LinkText;border:1px solid ButtonText}
 .entry,.filter[aria-pressed=true],#state,.dialog{border:1px solid CanvasText}
 .entry.fresh{border-left:4px solid Highlight}
 .button.primary{forced-color-adjust:none;background:Highlight;color:HighlightText;border-color:Highlight}
 .fresh-label{color:LinkText}
-.filter[aria-pressed=true]{color:Highlight;outline:1px solid Highlight}}
+.filter[aria-pressed=true]{color:ButtonText;border:1px solid ButtonText}
+button:focus-visible,input:focus-visible{outline-color:Highlight}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
 </style>
 </head>
@@ -112,15 +138,18 @@
 <div class="shell">
  <header class="top">
   <div class="heading"><div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></div><div><div class="eyebrow">Zeph Companion</div><h1 class="title">Notification history</h1></div></div>
-  <div class="actions"><button class="button danger" id="clear" type="button">Clear all</button><button class="button" id="settings" type="button">Settings</button><button class="button primary" title="Mark all notifications as reviewed, including filtered results" id="review" type="button">Mark reviewed</button><button class="icon-button" id="close" type="button" aria-label="Close notification history" title="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <div class="actions"><button class="button danger" id="clear" aria-describedby="scope" type="button">Clear all</button><button class="button" id="settings" type="button">Settings</button><button class="button primary" aria-describedby="scope reviewHint" title="Reviewing alerts leaves your file count unchanged." id="review" type="button">Mark reviewed</button><button class="icon-button" id="close" type="button" aria-label="Close notification history" title="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
  </header>
- <div class="toolbar"><label class="search" id="searchBox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><span class="sr-only">Search notifications</span><input id="search" type="search" placeholder="Search history" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="clear-search" id="clearSearch" type="button" aria-label="Clear search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></label>
+ <div class="toolbar"><div class="criteria"><div class="search" id="searchBox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><label for="search" class="sr-only">Search notifications</label><input id="search" type="search" placeholder="Search history" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="clear-search" id="clearSearch" type="button" aria-label="Clear search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+   <label class="new-only"><input type="checkbox" id="newOnly">New only</label></div>
   <div class="filters" role="group" aria-label="Filter notification history"><button class="filter" type="button" data-filter="all" aria-pressed="true">All</button><button class="filter" type="button" data-filter="phone" aria-pressed="false">Phone</button><button class="filter" type="button" data-filter="files" aria-pressed="false">Files &amp; transfers</button><button class="filter" type="button" data-filter="system" aria-pressed="false">System</button></div>
  </div>
- <div class="list-wrap" id="listWrap" tabindex="-1"><div id="state" role="status" aria-live="polite">Connecting to local history…</div><div id="list"></div></div>
- <footer class="footer"><span id="privacy">History stays on this PC.</span><span id="count"></span></footer>
+ <span id="reviewHint" hidden>Reviewing alerts leaves your file count unchanged.</span>
+ <p id="scope" hidden></p>
+ <div class="list-wrap" id="listWrap" tabindex="-1"><div id="list"></div></div>
+ <footer class="footer"><span id="state" role="status">Connecting to local history…</span><span id="count" role="status" aria-atomic="true"></span></footer>
 </div>
-<div class="modal-backdrop" id="confirm" hidden><section class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmBody"><h2 id="confirmTitle">Clear all notifications from this history?</h2><p id="confirmBody">This includes filtered results. Newer arrivals stay.</p><div class="dialog-actions"><button class="button" id="cancelClear" type="button">Cancel</button><button class="button primary danger" id="confirmClear" type="button">Delete all</button></div></section></div>
+<div class="modal-backdrop" id="confirm" hidden><section class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmBody"><h2 id="confirmTitle">Clear all notifications from this history?</h2><p id="confirmBody">This deletes all alerts in history, including hidden ones. Alerts that arrive after this dialog opens will stay.</p><div class="dialog-actions"><button class="button" id="cancelClear" type="button">Cancel</button><button class="button primary danger" id="confirmClear" type="button">Delete all</button></div></section></div>
 <script>
 'use strict';
 const $ = selector => document.querySelector(selector);
@@ -183,50 +212,65 @@ function element(tag, className, text) {
   return node;
 }
 
-function visibleEntries() {
+function visibleEntries(newOnly) {
   const normalized = query.trim().toLocaleLowerCase();
   return snapshot.entries.filter(entry => {
     const categoryMatches = filter === 'all' || entry.kind === filter;
     const textMatches = !normalized ||
       `${entry.title} ${entry.body} ${entry.kind}`.toLocaleLowerCase().includes(normalized);
-    return categoryMatches && textMatches;
+    return categoryMatches && textMatches && (!newOnly || entry.fresh);
   });
 }
 
 function render() {
   document.documentElement.classList.toggle('dark', snapshot.dark);
-  $('#state').textContent = snapshot.history
-    ? (snapshot.enabled
-      ? (snapshot.status || 'History is on. Notifications are stored on this PC.')
-      : (snapshot.status || 'History is off. Turn it on in Settings to save new alerts.'))
-    : (snapshot.status || 'History is unavailable.');
-  $('#state').classList.toggle('off', snapshot.history && !snapshot.enabled);
-  $('#state').classList.toggle('error', !snapshot.history);
-  $('#privacy').textContent = snapshot.history
-    ? (snapshot.enabled
-      ? 'Reviewing alerts leaves your file count unchanged.'
-      : 'History is off. Turn it on in Settings to save new alerts.')
-    : 'Local history status unavailable.';
+  const status = snapshot.status || (!snapshot.history ? 'History is unavailable.'
+    : !snapshot.enabled ? 'History is off. Turn it on in Settings to save new alerts.'
+    : 'Storage status unavailable.');
+  if ($('#state').textContent !== status) $('#state').textContent = status;
+  $('#state').classList.toggle('attention', !snapshot.history || !snapshot.enabled ||
+    snapshot.attention !== false || !snapshot.status);
   $('#review').disabled = !snapshot.entries.some(entry => entry.fresh);
   $('#clear').disabled = !snapshot.entries.length;
   $('#clearSearch').setAttribute('aria-hidden', query ? 'false' : 'true');
   $('#searchBox').classList.toggle('has-value', !!query);
+  const newOnly = $('#newOnly').checked;
+  const filtering = newOnly || !!query.trim() || filter !== 'all';
+  for (const option of document.querySelectorAll('[data-filter]')) {
+    option.setAttribute('aria-pressed', String(option.dataset.filter === filter));
+  }
 
   const list = $('#list');
   list.replaceChildren();
-  const items = visibleEntries();
-  $('#count').textContent = items.length
-    ? `${items.length} ${items.length === 1 ? 'notification' : 'notifications'}`
-    : '';
+  const items = visibleEntries(newOnly);
+  const total = snapshot.entries.length;
+  const count = snapshot.history
+    ? `${filtering ? items.length + ' of ' : ''}${total} ${total === 1 ? 'notification' : 'notifications'}`
+    : 'Count unavailable';
+  if ($('#count').textContent !== count) $('#count').textContent = count;
+  const scope = $('#scope');
+  scope.hidden = !total || !filtering;
+  scope.textContent = scope.hidden ? '' : 'Mark reviewed and Clear all include hidden alerts.';
   if (!items.length) {
     const empty = element('div', 'empty');
     empty.append(glyph('bell'));
-    empty.append(element('strong', null, snapshot.entries.length
-      ? (query || filter !== 'all' ? 'No matching notifications' : 'You’re all caught up')
-      : 'No notifications yet'));
-    empty.append(element('p', null, snapshot.entries.length
-      ? 'Try another search or filter.'
-      : 'New notifications will appear here when history is on.'));
+    empty.append(element('strong', null, !snapshot.history ? 'History unavailable'
+      : total ? 'No matching notifications' : 'No notifications yet'));
+    if (total) empty.append(element('p', null, 'Try another search or filter.'));
+    else if (snapshot.history && snapshot.enabled) {
+      empty.append(element('p', null, 'New notifications will appear here.'));
+    }
+    if (filtering) {
+      const reset = element('button', 'button', 'Reset filters and search');
+      reset.id = 'resetFilters';
+      reset.type = 'button';
+      reset.addEventListener('click', () => {
+        filter = 'all';
+        $('#newOnly').checked = false;
+        clearSearch();
+      });
+      empty.append(reset);
+    }
     list.append(empty);
     return;
   }
@@ -266,27 +310,30 @@ function render() {
   }
 }
 
+function applyFilters() {
+  render();
+  $('#listWrap').scrollTop = 0;
+}
+
+$('#newOnly').addEventListener('change', applyFilters);
 for (const button of document.querySelectorAll('[data-filter]')) {
   button.addEventListener('click', () => {
     filter = button.dataset.filter;
-    for (const option of document.querySelectorAll('[data-filter]')) {
-      option.setAttribute('aria-pressed', String(option === button));
-    }
-    render();
+    applyFilters();
   });
 }
 
 $('#search').addEventListener('input', event => {
   query = event.target.value;
-  render();
-  $('#search').focus();
+  applyFilters();
 });
-$('#clearSearch').addEventListener('click', () => {
+function clearSearch() {
   $('#search').value = '';
   query = '';
-  render();
+  applyFilters();
   $('#search').focus();
-});
+}
+$('#clearSearch').addEventListener('click', clearSearch);
 $('#review').addEventListener('click', () => {
   if (snapshot.entries.length) post(`review:${snapshot.entries[0].id}`);
 });
@@ -298,14 +345,16 @@ function openClear() {
   if (!snapshot.entries.length) return;
   confirmNewest = snapshot.entries[0].id;
   returnFocus = document.activeElement;
+  $('.shell').inert = true;
   $('#confirm').hidden = false;
   $('#cancelClear').focus();
 }
 
 function closeClear() {
+  $('.shell').inert = false;
   $('#confirm').hidden = true;
   confirmNewest = null;
-  if (returnFocus?.isConnected) returnFocus.focus();
+  (returnFocus?.isConnected && !returnFocus.disabled ? returnFocus : $('#search')).focus();
 }
 
 $('#confirmClear').addEventListener('click', () => {
@@ -338,23 +387,36 @@ document.addEventListener('keydown', event => {
 host.addEventListener('message', event => {
   const data = event.data;
   if (!data || typeof data !== 'object' || !Array.isArray(data.entries)) return;
-  const focusedCard = document.activeElement.closest?.('.entry');
-  const focusedId = focusedCard?.dataset.id;
-  const restoreEntryFocus = !!focusedId && document.activeElement.matches('button[aria-label^="Delete "]');
+  const focused = document.activeElement;
+  const focusedCard = focused.closest('.entry');
+  const wrap = $('#listWrap');
+  const top = wrap.getBoundingClientRect().top;
+  // Follow incoming alerts at the top unless a card action has keyboard focus.
+  const anchor = (wrap.scrollTop || focusedCard) && Array.from(document.querySelectorAll('.entry'))
+    .find(card => card.getBoundingClientRect().bottom > top);
+  const offset = anchor && anchor.getBoundingClientRect().top - top;
   snapshot = {
     history: !!data.history,
     enabled: !!data.enabled,
     dark: !!data.dark,
     status: typeof data.status === 'string' ? data.status : '',
-    entries: data.entries.filter(item => item && typeof item.id === 'string' &&
-      Number.isFinite(item.at) && ['phone', 'files', 'system'].includes(item.kind) &&
+    attention: data.attention,
+    entries: !data.history || !data.enabled ? [] : data.entries.filter(item => item && typeof item.id === 'string' &&
+      Number.isFinite(item.at) && Number.isFinite(new Date(item.at).getTime()) &&
+      ['phone', 'files', 'system'].includes(item.kind) &&
       typeof item.title === 'string' && typeof item.body === 'string')
   };
   render();
-  if (restoreEntryFocus) {
-    const card = Array.from(document.querySelectorAll('.entry'))
-      .find(entry => entry.dataset.id === focusedId);
-    (card?.querySelector('button[aria-label^="Delete "]') || $('#search')).focus();
+  const restored = old => Array.from(document.querySelectorAll('.entry'))
+    .find(card => card.dataset.id === old.dataset.id);
+  const current = anchor && restored(anchor);
+  if (current) wrap.scrollTop += current.getBoundingClientRect().top - top - offset;
+  if (confirmNewest !== null && !snapshot.entries.length) {
+    closeClear();
+  } else if (focusedCard) {
+    (restored(focusedCard)?.querySelector('button') || $('#resetFilters') || $('#search')).focus({preventScroll:true});
+  } else if (focused.id === 'resetFilters' || focused.disabled) {
+    ($('#resetFilters') || $('#search')).focus();
   }
 });
 render();
