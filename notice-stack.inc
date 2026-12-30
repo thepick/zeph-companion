@@ -25,6 +25,7 @@ void measure(Notice* n,HDC dc){
  if(available<n->px(220)){n->width=0;return;}
  n->body=n->original;
  n->layout(dc,available,n->filename,n->width,n->height);
+ if(n->window&&n->phone)n->showPage();
  if(auto close=GetDlgItem(n->window,IDCANCEL))
   MoveWindow(close,n->close.left,n->close.top,n->close.right-n->close.left,n->close.bottom-n->close.top,TRUE);
 }

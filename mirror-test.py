@@ -15,6 +15,9 @@ window.WebSocket=class extends EventTarget{
  }
 };
 window.connect=()=>{window.ws=new WebSocket();ws.dispatchEvent(new Event('open'))};
+window.plain=(key,body)=>ws.dispatchEvent(new MessageEvent('message',{origin:'wss://ws.zeph.to',
+ data:JSON.stringify({type:'ephemeral',data:{subtype:'mirror',action:'posted',
+ notification:{notificationKey:key,appName:'Chat',title:'Alex',body}}})}));
 window.optionsFor=(generation='1',preview='0',phone='1')=>chrome.webview.message({data:{
  zephPrefs:'1',phone,phonePreview:preview,phoneGeneration:generation}});
 window.render=(key,app='LINE',line='TEST PRIVATE 853',toast=app,age=0)=>{
@@ -31,6 +34,14 @@ window.render=(key,app='LINE',line='TEST PRIVATE 853',toast=app,age=0)=>{
   t.setAttribute('data-sonner-toaster','');t.querySelector('[data-title]').textContent=toast;
   t.querySelector('[data-description]').textContent=line;document.body.append(t);
  }
+ return row;
+};
+window.rich=(key,title,body,override={})=>{
+ const row=render(key,'Chat',title||body);
+ const parent=row.__reactFiber$sample.return.return;
+ const notification={notificationKey:key,appName:'Chat',title,body,...override};
+ parent.return={memoizedState:{next:{memoizedState:{id:parent.key,notification}}}};
+ return parent;
 };
 """
 with sync_playwright() as p:
@@ -62,6 +73,52 @@ with sync_playwright() as p:
  fresh()
  run("optionsFor('2','1');ws.fire('id2');render('id2','แชต 🐘')")
  assert len(posts())==1 and 'TEST PRIVATE 853' in posts()[0]
+ fresh()
+ run(r"""optionsFor('2','1');ws.fire('a');rich('a','Alex','Meet at noon.\nแชต 🐘 '+ 'x'.repeat(320)+' END')""")
+ assert posts()[0].endswith('Chat\tAlex\tAlex\nMeet at noon.\nแชต 🐘 '+'x'*320+' END\n'),posts()
+ for change in ["{notificationKey:'other'}","{appName:'Other'}","{title:'Pat'}"]:
+  fresh()
+  run("optionsFor('2','1');ws.fire('a');rich('a','Alex','WRONG',"+change+")")
+  assert posts()[0].endswith('Chat\tAlex\n')
+ fresh()
+ run("optionsFor('2','1');ws.fire('a');rich('a','Alex','WRONG').return.memoizedState.next.memoizedState.id='stale'")
+ assert posts()[0].endswith('Chat\tAlex\n')
+ fresh()
+ run("ws.fire('a');const r=rich('a','Alex','PRIVATE');void Object.defineProperty(r.return,'memoizedState',{get(){window.peeked=true}})")
+ assert posts()[0].endswith('Chat\t\n') and not page.evaluate('window.peeked'),(posts(),page.evaluate('window.peeked'))
+ fresh()
+ run("optionsFor('2','1');ws.fire('a');ws.fire('b');rich('b','Alex','B');rich('a','Alex','A')")
+ assert [p.split('\t')[-1] for p in posts()]==['Alex\nA\n','Alex\nB\n']
+ fresh()
+ run("optionsFor('2','1');ws.fire('a');rich('a','','Sensitive notification content hidden')")
+ assert posts()[0].endswith('Chat\tSensitive notification content hidden\n')
+ fresh()
+ run(r"""optionsFor('2','1');plain('a','Hello\tworld');render('a','Chat','Alex')""")
+ assert posts()[0].endswith('Chat\tAlex\tAlex\nHello world\n')
+ for other in ('','different'):
+  fresh()
+  run(f"optionsFor('2','1');plain('a','PRIVATE');rich('a','Alex','{other}')")
+  assert posts()[0].endswith('Chat\tAlex\n')
+ fresh()
+ run(r"""optionsFor('2','1');ws.fire('a');rich('a','T'.repeat(300),'Body')""")
+ assert posts()[0].endswith('Chat\t\t'+'T'*300+'\nBody\n')
+ fresh()
+ run(r"""optionsFor('2','1');ws.fire('a');render('a','Bad\tapp','Alex')""")
+ assert not posts()
+ for size in (65535,65536,65537):
+  fresh()
+  run(f"optionsFor('2','1');ws.fire('a');rich('a','','x'.repeat({size}))")
+  assert posts()[0].split('\t')[-1]==('x'*size if size<=65536 else 'x'*65535+'…')+'\n'
+ fresh()
+ run("optionsFor('2','1');ws.fire('a');rich('a','','x'.repeat(65534)+'🐘!')")
+ assert posts()[0].endswith('x'*65534+'…\n')
+ fresh()
+ run("optionsFor('2','1');ws.fire('a');rich('a','Alex','PRIVATE');optionsFor('3','0')")
+ assert not posts()
+ fresh()
+ run("optionsFor('2','1');ws.fire('a');rich('a','Alex','PRIVATE');ws.fire('a','removed')")
+ assert not posts()
+ print('PASS sender, multiline body, same-title correlation, redaction and privacy')
  for js in [
   "ws.fire('a');render('wrong')",
   "ws.fire('a');render('')",

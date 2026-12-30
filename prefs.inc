@@ -189,9 +189,9 @@ int noticeScreen(){
  int monitor=_wtoi(opt[L"monitor"].c_str());
  return monitor>notice_monitors()?0:monitor;
 }
-bool phoneNotice(const wstring& app,const wstring& line,bool test=false,ULONGLONG id=0,bool capture=true){
+bool phoneNotice(const wstring& app,const wstring& line,bool test=false,ULONGLONG id=0,bool capture=true,const wstring& full=L""){
  if(!test&&capture)journal::record(L"phone",app,L"Phone notification",line);
- return display_phone_notice(mainwin,app.c_str(),line.c_str(),_wtoi(opt.at(L"phoneSeconds").c_str()),
+ return display_phone_notice(mainwin,app.c_str(),(full.empty()?line:full).c_str(),_wtoi(opt.at(L"phoneSeconds").c_str()),
    noticeScreen(),on(L"sound"),test?2:on(L"fullscreen"),id)!=0;
 }
 bool notice(const wstring& title,const wstring& text,bool test=false,bool filename=false,LPCWSTR kind=L"files"){

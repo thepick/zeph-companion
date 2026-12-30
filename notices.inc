@@ -7,6 +7,7 @@ API void phone_notice_closed(ULONGLONG id);
 namespace notice_detail {
 #include "notice-dismiss.inc"
 constexpr int logo=PopupStyle::logoSize,inset=10;
+constexpr int pageId=102;
 struct Notice : PopupStyle {
  HWND owner{},window{};
  int monitor{},corner{},width{},height{};
@@ -20,6 +21,39 @@ struct Notice : PopupStyle {
  RECT heading{},detail{},close{};
  UINT bodyFlags=DT_NOPREFIX|DT_END_ELLIPSIS;
  std::wstring title,body;
+ std::vector<size_t> starts;
+ int page=0,rows=1,lineHeight=0;
+ int pages()const{return ((int)starts.size()+rows-1)/rows;}
+ // Break at words where possible. A long URL must also fit without ellipsis.
+ void wrap(HDC dc,int span){
+  starts.clear();
+  size_t end=0;
+  for(size_t pos=0;pos<body.size();){
+   starts.push_back(pos);
+   if(end<=pos)end=min(body.size(),body.find(L'\n',pos));
+   if(end==pos){++pos;continue;}
+   int fit=0;
+   SIZE extent{};
+   GetTextExtentExPointW(dc,body.data()+pos,(int)min(size_t(1024),end-pos),span,&fit,nullptr,&extent);
+   size_t next=pos+max(1,fit);
+   if(next>=end){pos=end+1;continue;}
+   if(IS_LOW_SURROGATE(body[next]))++next;
+   size_t word=next;
+   while(word>pos&&body[word-1]!=L' ')--word;
+   pos=word>pos?word:next;
+  }
+ }
+ void showPage(){
+  auto button=GetDlgItem(window,pageId);
+  if(!button)return;
+  if(pages()<2){ShowWindow(button,SW_HIDE);return;}
+  auto label=std::to_wstring(page+1)+L" / "+std::to_wstring(pages())+
+    (page+1==pages()?L"    First page":L"    Next page");
+  SetWindowTextW(button,label.c_str());
+  SendMessageW(button,WM_SETFONT,(WPARAM)detailFont,FALSE);
+  SetWindowPos(button,nullptr,detail.left,detail.bottom+px(4),detail.right-detail.left,px(28),
+    SWP_NOACTIVATE|SWP_NOZORDER|SWP_SHOWWINDOW);
+ }
  // Keep the extension and the distinguishing end of a long filename.
  void shorten(HDC dc,int width){
   if(body.size()<14)return;
@@ -43,12 +77,28 @@ struct Notice : PopupStyle {
   SIZE t{},b{};
   GetTextExtentPoint32W(dc,title.c_str(),(int)title.size(),&t);
   SelectObject(dc,detailFont);
-  GetTextExtentPoint32W(dc,body.c_str(),(int)body.size(),&b);
+  GetTextExtentPoint32W(dc,body.c_str(),phone?min(512,(int)body.size()):(int)body.size(),&b);
   const int left=px(inset+logo+10),reserve=px(dismiss_strip::width)+px(dismiss_strip::gutter),top=px(inset);
   width=min(available,min(px(350),max(px(230),left+max(t.cx,b.cx)+reserve+px(3))));
+  if(phone&&(body.find(L'\n')!=std::wstring::npos||b.cx>width-left-reserve))
+   width=min(available,px(420));
   const int right=width-reserve;
   heading={left,top,right,top+t.cy};
   int y=heading.bottom+px(2);
+  if(phone){
+   TEXTMETRICW metrics{};GetTextMetricsW(dc,&metrics);
+   lineHeight=max(1,metrics.tmHeight+px(2));
+   wrap(dc,right-left-px(2));
+   int space=work.bottom-work.top-2*px(12)-y-top;
+   rows=max(1,min(10,space/lineHeight));
+   if(pages()>1)rows=max(1,min(10,(space-px(32))/lineHeight));
+   page=max(0,min(page,pages()-1));
+   detail={left,y,right,y+min(rows,(int)starts.size())*lineHeight};
+   height=detail.bottom+top+(pages()>1?px(32):0);
+   close=dismiss_strip::bounds(*this,width,height);
+   SelectObject(dc,prev);
+   return;
+  }
   if(filename){
    if(b.cx>right-left)shorten(dc,right-left);
    bodyFlags|=DT_SINGLELINE;
@@ -77,7 +127,15 @@ void paint(HWND h,Notice* n,HDC dest){
  SetBkMode(dc,TRANSPARENT);SetTextColor(dc,n->ink);auto prev=SelectObject(dc,n->titleFont);
  DrawTextW(dc,n->title.c_str(),-1,&n->heading,DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX);
  SelectObject(dc,n->detailFont);SetTextColor(dc,n->secondary);
- DrawTextW(dc,n->body.c_str(),-1,&n->detail,n->bodyFlags);
+ if(n->phone){
+  RECT line=n->detail;line.bottom=line.top+n->lineHeight;
+  for(int i=n->page*n->rows;i<(n->page+1)*n->rows&&i<(int)n->starts.size();++i){
+   auto start=n->starts[i],end=i+1<(int)n->starts.size()?n->starts[i+1]:n->body.size();
+   if(end>start&&n->body[end-1]==L'\n')--end;
+   DrawTextW(dc,n->body.data()+start,(int)(end-start),&line,DT_NOPREFIX|DT_SINGLELINE);
+   OffsetRect(&line,0,n->lineHeight);
+  }
+ }else DrawTextW(dc,n->body.c_str(),-1,&n->detail,n->bodyFlags);
  SelectObject(dc,prev);BitBlt(dest,0,0,r.right,r.bottom,dc,0,0,SRCCOPY);SelectObject(dc,old);DeleteObject(bm);DeleteDC(dc);
 }
 LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
@@ -101,6 +159,11 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
    if(!cards.empty()&&cards.front()==n)resizeStack();
    return 0;
   case WM_COMMAND:
+   if(LOWORD(w)==pageId&&n->pages()>1){
+    n->page=(n->page+1)%n->pages();
+    n->showPage();InvalidateRect(h,&n->detail,FALSE);
+    return 0;
+   }
    if(LOWORD(w)==moreId){advance();return 0;}
    if(LOWORD(w)==IDCANCEL){release(h);return 0;}break;
   case WM_CLOSE:release(h);return 0;
@@ -174,6 +237,11 @@ static BOOL show_notice(HWND app,LPCWSTR title,LPCWSTR body,int seconds,int moni
  if(!h){release_notice(n);return FALSE;}
  n->window=h;
  release_notice(n); // WM_NCCREATE retained the window's reference.
+ if(phone){
+  if(!CreateWindowExW(0,L"BUTTON",L"",WS_CHILD|WS_TABSTOP|BS_PUSHBUTTON,
+    0,0,0,0,h,(HMENU)(INT_PTR)pageId,GetModuleHandleW(nullptr),nullptr)){DestroyWindow(h);return FALSE;}
+  n->showPage();
+ }
  if(!SetTimer(h,ownerTimer,500,nullptr)){release(h);return FALSE;}
  cards.insert(cards.begin(),n);
  reflow();

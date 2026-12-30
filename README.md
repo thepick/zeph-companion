@@ -8,10 +8,16 @@ I built this for my own use because I wanted to send files straight from File Ex
 
 - Right-click files in File Explorer to prepare a transfer. Check the destination before you press **Send**.
 - See new file counts in the Windows tray and choose whether to download incoming files automatically.
-- [Mirror Android notifications](GUIDE.md#android-phone-notifications-experimental) at the bottom right of your screen. This experimental feature is off by default. When enabled, it shows the app name and hides message previews unless you turn them on.
+- [Mirror Android notifications](GUIDE.md#android-phone-notifications-experimental) at the bottom right of your screen. Choose whether to see just the app name or also the sender and message.
 - [Review missed notifications](GUIDE.md#notification-history) in an optional, searchable history on this PC. History is off by default. You choose whether to save message previews or filenames.
 - [Choose how long alerts stay on screen](GUIDE.md#how-long-notifications-stay-on-screen). Click anywhere on the shaded **×** strip to dismiss one alert. Choose **+N more** to see waiting alerts. Each timer runs only while its alert is visible.
 - Open the desktop inbox from Firefox, Zen, Chrome or Brave, even when there are no new files. The optional extension can prepare drafts from links, image addresses and selected text.
+
+## Read phone messages on Windows
+
+After [setting up Android mirroring](GUIDE.md#android-phone-notifications-experimental), open **Settings → Notifications → Alerts** and turn on **Show message previews**. Starting with Windows version **2026.12.30.1812**, the popup shows the app name, sender or title, and full message when available. Choose **Next page** to read longer messages.
+
+Mirroring and previews are off by default. If you already have previews on, the next alert may show more private text than before. Companion can’t reveal text that Android or the sending app withholds. [Choose what gets saved](GUIDE.md#choose-what-to-save).
 
 ## Catch up on missed alerts
 

@@ -5,9 +5,21 @@ import win32api,win32file
 markup="""<!doctype html><meta charset=utf-8><button data-shortcut="new">New</button>
 <script>
 history.replaceState({},'', '/?pushId=local-fixture');
+let generation;
 window.chrome.webview.addEventListener('message',e=>{
+ if(e.data.zephPrefs)generation=e.data.phoneGeneration;
  if(e.data.zephPrefs)window.chrome.webview.postMessage('qa:options '+e.data.phone+' '+e.data.phoneGeneration+' '+Notification.permission);
 });
+function historyTest(code){
+ const send=line=>chrome.webview.postMessage('phone:post:'+generation+':500:'+Date.now()+':Chat\\t'+line);
+ if(code===100)send('\\tPRIVATE\\n');
+ if(code===101){
+  send('Sender\\tNo terminator');
+  send('\\tToo\\tmany fields\\n');
+  send('Title\\t'+'x'.repeat(65537)+'\\n');
+  send('Title\\tBad\\u202econtrol\\n');
+ }
+}
 localStorage.setItem('zeph_device_id','offline-test');
 const socket=new WebSocket('wss://ws.zeph.to/');
 socket.dispatchEvent(new Event('open'));
@@ -24,6 +36,10 @@ function firePhone(command){
  row.className='mx-5 mb-2 flex items-center gap-3 border';
  row.innerHTML='<button type="button"><div><p class="truncate">แชต LINE 🐘 QA '+next+'</p><p class="truncate">PRIVATE TEST 853</p></div></button><button aria-label="Close"></button>';
  row.__reactFiber$test={return:{key:key+'_'+Date.now()}};
+ const notification={notificationKey:key,appName:row.querySelector('p').textContent,title:'PRIVATE TEST 853',
+   body:next===5?'Start of long message. '+('Testing line wrapping. '.repeat(30))+'\\nFINAL LINE 🐘':
+     'Meet at the library after lunch.\\nPlease bring your book.'};
+ row.__reactFiber$test.return.return={memoizedState:{memoizedState:{id:row.__reactFiber$test.return.key,notification}}};
  const t=document.createElement('div');
  t.innerHTML='<div data-sonner-toast><div data-title>แชต LINE 🐘 QA '+next+'</div><div data-description>PRIVATE TEST 853</div></div>';
  t.setAttribute('data-sonner-toaster','');
@@ -81,6 +97,7 @@ try:
  time.sleep(.5)
  print('Initial QA stage',w.GetWindowText(h),flush=True)
  count=root/'new-file';count.write_text('7')
+ no_popup(100)
  no_popup(89)
  signal(h,86)
  time.sleep(.25)
@@ -90,9 +107,22 @@ try:
  a=post();dismiss(a)
  print('PASS trusted tray delivery, identity, position, removal and immediate repost',flush=True)
  setting(87,'phonePreview',1)
+ no_popup(101)
  signal(h,77)
  a=post()
  capture(a,'phone-preview')
+ assert w.GetWindowRect(a)[3]-w.GetWindowRect(a)[1]>90*ctypes.windll.user32.GetDpiForSystem()/96
+ long_notice=post()
+ pager=w.GetDlgItem(long_notice,102)
+ assert w.IsWindowVisible(pager)
+ capture(long_notice,'phone-pages')
+ for _ in range(20):
+  if 'First page' in w.GetWindowText(pager):break
+  w.SendMessage(pager,0xf5,0,0)
+ assert 'First page' in w.GetWindowText(pager)
+ capture(long_notice,'phone-last')
+ w.SendMessage(pager,0xf5,0,0)
+ assert w.GetWindowText(pager).startswith('1 / ')
  setting(87,'phonePreview',0);closed()
  a=post()
  w.PostMessage(a,0x202,0,0x00150015)

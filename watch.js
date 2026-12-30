@@ -1254,7 +1254,7 @@
     } catch {reset();reply('file-error');}
     finally {window.chrome.webview.releaseBuffer(buffer);}
   });
-  // Zeph decrypts the notification. Only the short, rendered banner is eligible.
+  // Zeph decrypts the notification. Require a fresh rendered banner and toast.
   // The React key is notificationKey + "_" + render time. Never infer identity
   // from a translated label, an app name, or the next toast alone.
   const phone=(()=>{
@@ -1314,6 +1314,39 @@
       return typeof value==='string'&&value.length<=limit&&
         !/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069\ud800-\udfff]/u.test(value)?value.trim():'';
     }
+    // Zeph renders title || body. Its banner component selects a single
+    // {id, notification} snapshot from the store, even for encrypted posts.
+    // Stay on this row's ancestor path. Never look up a message by sender.
+    function details(row,key,app,value,posted){
+      const id=cardKey(row);
+      let found=posted;
+      try{
+        let node=fiber(row);
+        for(let i=0;node&&i<18;i++,node=node.return){
+          let hook=node.memoizedState;
+          for(let j=0;hook&&j<96;j++,hook=hook.next){
+            const selected=hook.memoizedState;
+            if(selected?.id!==id||!selected.notification)continue;
+            const n=selected.notification;
+            if(found&&(found.title!==n.title||found.body!==n.body||found.appName!==n.appName||
+               found.notificationKey!==n.notificationKey))return value;
+            found=n;
+          }
+        }
+        if(!found||found.notificationKey!==key||found.appName!==app||
+           (found.title||found.body)!==value||typeof found.body!=='string')return value;
+        const title=typeof found.title==='string'?found.title.trim():'';
+        const body=found.body.trim();
+        if(!body)return value;
+        return title&&title!==body&&title!==app?title+'\n'+body:body;
+      }catch{return value}
+    }
+    function multiline(raw){
+      const s=raw.replace(/\r\n?|\u2028|\u2029/g,'\n').replace(/\t/g,' ')
+        .replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\ud800-\udfff]/gu,'').trim();
+      if(s.length<=65536)return s;
+      return s.slice(0,65535).replace(/[\ud800-\udbff]$/,'')+'…';
+    }
     function event(ws,data){
       if(data?.subtype!=='mirror'||!roster.connected(ws))return;
       const key=data.notification?.notificationKey;
@@ -1336,7 +1369,8 @@
       recent.set(key,item);
       clearTimeout(cleanup);
       cleanup=setTimeout(()=>recent.clear(),30000);
-      pending.set(key,{ws,item,old:new Set(document.querySelectorAll(banner+','+selector)),
+      const posted=options.phonePreview==='1'&&!data.encrypted?data.notification:null;
+      pending.set(key,{ws,item,posted,old:new Set(document.querySelectorAll(banner+','+selector)),
         expiry:setTimeout(()=>cancel(key),lifetime)});
     }
     function sync(){
@@ -1369,7 +1403,7 @@
         const eligible=toasts.filter(t=>!old.has(t)&&
           t.querySelector('[data-title]')?.textContent.trim()===app&&
           (!preview||value===(t.querySelector('[data-description]')?.textContent||'')));
-        if(eligible.length)candidates.push({key,item,app,value,eligible});
+        if(eligible.length)candidates.push({key,item,app,value,eligible,row:matches[0]});
       }
       // Identical same-app alerts can arrive in one DOM update. Accept only
       // complete groups, one fresh toast per keyed row. Never share a toast.
@@ -1395,12 +1429,16 @@
         for(const c of group)c.matched=true;
         for(const c of group)for(const t of c.eligible)used.add(t);
       }
-      for(const {key,item,app,value,matched} of candidates){
+      for(const {key,item,app,value,matched,row} of candidates){
         if(!matched)continue;
+        const short=text(value,240);
+        const full=options.phonePreview==='1'?multiline(details(row,key,app,value,pending.get(key)?.posted)):'';
         cancel(key);
         // Assign serials at emission: decryption can finish out of order.
         item.id=String(++serial);
-        emit('phone:post:'+options.phoneGeneration+':'+item.id+':'+item.time+':'+app+'\t'+text(value,240)+'\n');
+        // Keep the original history preview separate from popup-only text.
+        emit('phone:post:'+options.phoneGeneration+':'+item.id+':'+item.time+':'+app+'\t'+short+
+          (full&&full!==short?'\t'+full:'')+'\n');
       }
     }
     addEventListener('pagehide',()=>clear(true));

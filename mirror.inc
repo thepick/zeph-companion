@@ -6,6 +6,9 @@
 API void dismiss_phone_notice(ULONGLONG id);
 
 namespace mirror {
+constexpr size_t appLimit=96,shortLimit=240,fullLimit=65536;
+// "phone:post:", generation, ID, time, separators and final newline.
+constexpr size_t postLimit=11+10+15+15+6+appLimit+shortLimit+fullLimit;
 unsigned epoch=1;
 ULONGLONG last=0;
 std::set<ULONGLONG> pending;
@@ -44,10 +47,11 @@ bool unlocked(){
  WTSFreeMemory(data);
  return ok;
 }
-bool valid(const wstring& s,size_t limit){
+bool valid(const wstring& s,size_t limit,bool multiline=false){
  if(s.size()>limit)return false;
  for(size_t i=0;i<s.size();++i){
   auto c=s[i];
+  if(multiline&&c==L'\n')continue;
   if(c<32||(c>=127&&c<=159)||(c>=0x2028&&c<=0x202e)||(c>=0x2066&&c<=0x2069)||IS_LOW_SURROGATE(c))return false;
   if(IS_HIGH_SURROGATE(c)&&(++i==s.size()||!IS_LOW_SURROGATE(s[i])))return false;
  }
@@ -67,9 +71,10 @@ bool inbox(LPCWSTR page){
  wchar_t next=page[_countof(home)-1];
  return !next||next==L'?'||next==L'#';
 }
-void post(ULONGLONG id,ULONGLONG sent,const wstring& app,const wstring& line){
+void post(ULONGLONG id,ULONGLONG sent,const wstring& app,const wstring& line,const wstring& full){
  if(!enabled()||!background()||!fresh(sent)||!unlocked()||id<=last||
-    app.empty()||!valid(app,96)||!valid(line,240)||(!line.empty()&&!prefs::on(L"phonePreview")))return;
+    app.empty()||!valid(app,appLimit)||!valid(line,shortLimit)||!valid(full,fullLimit,true)||
+    ((!line.empty()||!full.empty())&&!prefs::on(L"phonePreview")))return;
  if(pending.size()>=128)return;
  last=id;
  pending.insert(id);
@@ -78,14 +83,14 @@ void post(ULONGLONG id,ULONGLONG sent,const wstring& app,const wstring& line){
  // No permission prompt or profile write. Reject missing APIs and stale callbacks.
  auto hr=web->ExecuteScript(L"location.pathname==='/' && window.Notification?.permission==='denied'",
    Callback<ICoreWebView2ExecuteScriptCompletedHandler>(
-  [session,id,sent,app,line,capture=journal::revision()](H result,LPCWSTR resultJson)->H{
+  [session,id,sent,app,line,full,capture=journal::revision()](H result,LPCWSTR resultJson)->H{
    if(session!=epoch||!pending.erase(id))return S_OK;
    if(FAILED(result)||!resultJson||wcscmp(resultJson,L"true")||!web||!enabled()||!fresh(sent)||!background()||!unlocked())return S_OK;
    LPWSTR page=nullptr;
    bool same=SUCCEEDED(web->get_Source(&page))&&inbox(page);
    CoTaskMemFree(page);
-   if(!same||(!line.empty()&&!prefs::on(L"phonePreview")))return S_OK;
-   if(prefs::phoneNotice(app,line,false,id,capture==journal::revision()))acknowledge(id,true);
+   if(!same||((!line.empty()||!full.empty())&&!prefs::on(L"phonePreview")))return S_OK;
+   if(prefs::phoneNotice(app,line,false,id,capture==journal::revision(),full))acknowledge(id,true);
    return S_OK;
   }).Get());
  if(FAILED(hr))pending.erase(id);
@@ -96,7 +101,8 @@ bool number(const wstring& s,ULONGLONG& n){
  return n&&s==std::to_wstring(n);
 }
 void receive(LPCWSTR msg,LPCWSTR page){
- if(wcsnlen(msg,401)>400)return;
+ // Bound before copying. The extra tab and multiline field are popup-only.
+ if(wcsnlen(msg,postLimit+1)>postLimit)return;
  std::wistringstream input(msg);
  wstring field,action;
  std::getline(input,field,L':');
@@ -111,8 +117,12 @@ void receive(LPCWSTR msg,LPCWSTR page){
  }
  if(action!=L"post"||!inbox(page)||!std::getline(input,field,L':')||!number(field,sent))return;
  wstring app,line;
- if(!std::getline(input,app,L'\t')||!std::getline(input,line,L'\n')||input.eof()||input.peek()!=WEOF)return;
- post(id,sent,app,line);
+ if(!std::getline(input,app,L'\t')||!std::getline(input,line,L'\0')||line.empty()||line.back()!=L'\n')return;
+ line.pop_back();
+ wstring full;
+ auto split=line.find(L'\t');
+ if(split!=wstring::npos){full=line.substr(split+1);line.resize(split);}
+ post(id,sent,app,line,full);
 }
 }
 

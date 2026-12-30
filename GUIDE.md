@@ -102,7 +102,7 @@ Choose **Zeph → Notification history**, or right-click the tray icon and choos
 
 ### Choose what to save
 
-Phone history shows the app name by default. To save more detail, enable both switches in the relevant row under **Settings → Notifications**.
+Phone history shows the app name by default. **Save message previews** keeps only Zeph’s original short line. That line may be a sender, a title or a short message. Extra text shown in the popup stays out of history. To save a preview or filename, enable both switches in its row under **Settings → Notifications**.
 
 | Detail | Alerts tab | History tab |
 | --- | --- | --- |
@@ -139,10 +139,18 @@ Starting with Windows version **2026.12.29.1947**, you can show notifications fr
 
 1. Sign in to the same Zeph account on both devices. In Zeph on Android, open **Settings → Notification Mirroring**. Review **App Filter** and exclude sensitive apps. Grant Android notification access if you want Zeph to forward notifications, then enable mirroring.
 2. In the Companion window, choose **Block** if the Zeph website asks to show notifications. Companion only shows phone popups when the website’s notification permission is blocked in its desktop profile. It leaves that permission unchanged. If you allow the website to send notifications, its own alerts may include message text.
-3. In Companion, open **Settings → Notifications**. Enable **Show notifications** and **Phone notifications**. Leave the signed-in inbox running in the background or tray.
+3. In Companion, open **Settings → Notifications → Alerts**. Enable **Show notifications** and **Phone notifications**. Leave the signed-in inbox running in the background or tray.
 4. Trigger a harmless reminder from an app you allow. If nothing appears, check the phone filter, the website permission and whether Windows is suppressing alerts during a full-screen activity.
 
-The phone popup shows the app name at the bottom right of your selected screen. **Show message previews** adds the short line Zeph displays. It can contain private messages, names or codes. Both switches start off. Filename previews are independent. Saving a preview in history takes a separate opt-in. Zeph can still show content inside its own window.
+### Read a message preview
+
+By default, a mirrored popup identifies the app. Turn on **Show message previews** in **Alerts** to see the sender or notification title and the full message that Zeph makes available. For example, a chat alert might show **Messages**, **Alex**, then **Meet me at the library after lunch.**
+
+Windows version **2026.12.30.1812** keeps your existing preview setting. If it’s on, more private text, including sign-in codes, may now appear on screen. Both phone switches start off on a new installation. Filename previews and [saving previews in history](#choose-what-to-save) have separate controls.
+
+For a long message, select **Next page**. The page counter shows how much remains. On the last page, select **First page** to start over. The usual timer still applies. For more reading time, open **Settings → Notifications → Timing & position** and increase **Phone notification duration** or choose **Until dismissed**. The preview limit is 65,536 UTF-16 code units, including the sender or title.
+
+**If you see only a name or title**, Zeph may have supplied just that line, or Companion may have been unable to match the full text to the alert. Companion uses the short preview in that case. Android or the sending app may also hide sensitive text. If you see **Sensitive notification content hidden**, check the original message on your phone.
 
 Click the popup to dismiss it on this PC. If Zeph reports that the notification was removed on your phone, the matching popup closes too. Locking Windows clears both visible and waiting phone alerts. Companion skips phone alerts it cannot match reliably. If Zeph is in front, use its in-app alerts.
 
