@@ -104,6 +104,7 @@ API void test_panel(int id){
   // Drive the embedded settings controls, including their real save path.
   const wchar_t* command=id==90?LR"JS((()=>{
    document.querySelectorAll('nav button')[1].click();
+   document.getElementById('timingTab').click();
    for(const [key,value] of [['phoneSeconds','2'],['seconds','4']]){
     const select=document.getElementById(key);
     select.value='custom';select.dispatchEvent(new Event('change'));

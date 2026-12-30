@@ -285,6 +285,8 @@ void action(const wstring& s){
    if(old[L"updates"]!=opt[L"updates"])pref_command(12,on(L"updates"));
    else if(old[L"weekly"]!=opt[L"weekly"])pref_command(14,0);
    bool windowsOk=pref_command(6,0)!=0;
+   // Only a persisted reset supersedes unsaved duration edits in Settings.
+   if(ready&&ui)ui->PostWebMessageAsJson(L"{\"defaultsRestored\":true}");
    changed(false);
    msg(windowsOk?L"Default settings restored.":L"Could not reset all Windows options. App defaults were saved. Check General.");
   }

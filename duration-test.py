@@ -1,6 +1,6 @@
 """Use only the QA tray and its own WebView to verify duration migration and saving."""
 from pathlib import Path
-exec(Path('trial.py').read_text(encoding='utf8').split('setup=sp.Popen')[0])
+exec(Path('notification-test.py').read_text(encoding='utf8').split('def exercise')[0])
 import win32file
 
 def start():
@@ -20,8 +20,7 @@ def prefs():
  finally:f.Close()
  return dict(s.split('=',1) for s in data.splitlines() if s)
 def popup():
- active=w.FindWindow('ZephCompanionNoticeWindow',None)
- return active if active and win32process.GetWindowThreadProcessId(active)[1]==p.pid else None
+ return forproc(p.pid,'ZephCompanionNoticeWindow')
 def timing():
  data=prefs()
  return data.get('phoneSeconds'),data.get('seconds')
@@ -57,13 +56,23 @@ try:
   if extra!='phoneSeconds=300':stop()
  print('PASS legacy timings, invalid fallback, independent custom values, no rewrite on load',flush=True)
  signal(h,13)
- wait(lambda:w.FindWindow('ZephCompanion.Settings',None))
- time.sleep(2)
+ # A real Settings window can already be open. Wait for the QA WebView's
+ # rendered controls, not just the outer HWND or a fixed startup delay.
+ panel=wait(lambda:forproc(p.pid,'ZephCompanion.Settings'))
+ def wait_button(label):
+  assert not uia(panel,"""$end=(Get-Date).AddSeconds(30)
+ do {
+  try { $button=Find-UIItem '"""+label+"""' 'Button'; break }
+  catch { Start-Sleep -Milliseconds 150 }
+ } while ((Get-Date) -lt $end)
+ if (!$button) {throw 'QA Settings control unavailable'}""")
+ wait_button('Notifications')
  # Reject writes first, then let the same window save both settings.
  before=path.read_bytes()
  lock=win32file.CreateFile(str(path),win32file.GENERIC_READ,win32file.FILE_SHARE_READ,None,win32file.OPEN_EXISTING,0,None)
  try:
-  signal(h,90);time.sleep(1)
+  signal(h,90)
+  wait_button('Dismiss')
   assert path.read_bytes()==before
  finally:lock.Close()
  signal(h,90)

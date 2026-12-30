@@ -35,7 +35,7 @@ input:checked{background:var(--on);border-color:var(--on)}input:checked:before{l
 #save{font-size:12px;color:var(--muted);text-align:right}#save.ok{color:var(--good)}
 #save.error,.warning{color:var(--danger);font-weight:600}
 #save{overflow-wrap:anywhere}#dismiss{font-size:12px;color:var(--accent);padding:5px}
-main:has(#save.error){scroll-padding-top:calc(86px + 25vh)}header:has(.error){flex-wrap:wrap;gap:4px}header:has(.error) h1{flex:1}#save.error{order:2;width:100%;text-align:left;max-height:25vh;overflow:auto}
+header:has(.error){flex-wrap:wrap;gap:4px}header:has(.error) h1{flex:1}#save.error{order:2;width:100%;text-align:left;max-height:25vh;overflow:auto}
 #support{display:none}.chooser{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end;padding:12px 17px;border-top:1px solid var(--line)}
 .chooser[hidden]{display:none}.chooser .control{flex:1;max-width:156px;min-width:110px}
 .timing{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -65,12 +65,33 @@ main:has(#save.error){scroll-padding-top:calc(86px + 25vh)}header:has(.error){fl
 @media(max-width:565px){body{display:flex;flex-direction:column}aside{padding:6px;flex:none;border:0}nav{display:flex;overflow:auto}nav button{white-space:nowrap;flex:1;justify-content:center;font-size:12px;padding:10px 5px}.brand,footer,nav svg{display:none}main{flex:1}#support:not(:empty){display:block;color:var(--muted);margin:20px 0 0;font-size:13px}.control,select{padding:6px}nav button:focus-visible{outline-offset:-3px}h1{font-size:22px;flex:none}#save:not(.error){font-size:11px}header{gap:6px}}
 @media (prefers-reduced-motion:no-preference){input:before{transition:left .13s}input,button{transition:background-color .13s}}
 @media(forced-colors:active){input[type=checkbox]{appearance:auto}input:before{display:none}nav button[aria-current]{outline:2px solid Highlight;outline-offset:-3px}}
+.row[hidden]{display:none}
+#tabs:not([hidden]){display:flex;gap:18px;order:3;width:100%;border-bottom:1px solid var(--line)}
+header:has(#tabs:not([hidden])){flex-wrap:wrap;row-gap:4px;padding-bottom:0}
+#tabs button{color:var(--muted);font-weight:600;padding:9px 3px;border-bottom:3px solid transparent}
+#tabs button:hover{color:var(--fg)}
+#tabs [aria-selected=true]{color:var(--accent);border-color:var(--accent)}
+#tabs button:focus-visible{outline-offset:-3px}
+#tabs button:hover,#transferAlerts:hover{background:var(--nav)}
+#transferAlerts{color:var(--accent);padding:8px 2px;margin-top:10px;text-align:left;text-decoration:underline;text-underline-offset:3px}
+#sections h2{margin-top:15px}
+#sections .row{padding-block:11px;min-height:54px}
+@media(max-width:640px){#tabs:not([hidden]){gap:9px}#tabs button{font-size:13px;padding-inline:2px}}
+@media(forced-colors:active){#tabs [aria-selected=true]{border-color:Highlight}}
 </style></head>
 <body>
 <aside><div class="brand"><svg viewBox="0 0 1000 1000" aria-hidden="true"><rect width="1000" height="1000" rx="80" fill="black"/><path fill="#4DAFFF" d="M37.5 255 L271.5 73.5 L271.5 178 L967 178 L676 469 L476 469 L625 320 L271.5 320 L271.5 436.5 Z"/><path fill="#FF8929" transform="rotate(180 500 500)" d="M37.5 255 L271.5 73.5 L271.5 178 L967 178 L676 469 L476 469 L625 320 L271.5 320 L271.5 436.5 Z"/></svg><div>Zeph Companion<small>Desktop settings</small></div></div>
 <nav aria-label="Settings sections"></nav>
 <footer><div id="connection">Connecting</div><span id="version"></span></footer></aside>
-<main><article><header><h1>General</h1><span id="save" role="status" aria-atomic="true">Changes save automatically</span><button id="dismiss" hidden>Dismiss</button></header><div id="sections"></div><div id="support"></div></article></main>
+<main><article><header><h1>General</h1><span id="save" role="status" aria-atomic="true">Changes save automatically</span><button id="dismiss" hidden>Dismiss</button>
+<div id="tabs" role="tablist" aria-label="Notifications" hidden>
+ <button role="tab" id="alertsTab" aria-controls="alertsPanel">Alerts</button>
+ <button role="tab" id="timingTab" aria-controls="timingPanel">Timing &amp; position</button>
+ <button role="tab" id="historyTab" aria-controls="historyPanel">History</button>
+</div></header>
+<div id="sections"></div>
+<button id="transferAlerts" hidden>Manage transfer completion alerts</button>
+<div id="support"></div></article></main>
 
 <script>
 'use strict';
@@ -104,75 +125,83 @@ const presets=new Map([['3','3 seconds'],['5','5 seconds'],['10','10 seconds'],[
 const durationLabel=value=>presets.get(value)||(value==='1'?'1 second':value+' seconds');
 const pages=[
  ['General','general',[
- ['Startup and behavior',[
- ['start','power','Start with Windows','Launch Zeph when you sign in.'],
- ['open','general','At Windows sign-in','',['Minimize to tray','Open window']],
- ['close','tray','Close to system tray','Keep receiving files when you close the window.'],
- ['menu','cursor','Show Send to Zeph in Explorer','Right-click files to start a transfer.'],
- ['front','focus','Bring drafts to the front','Show Zeph over other windows when sharing files.']]],
- ['Appearance and device',[
- ['theme','theme','Theme','',['Follow Windows','Light','Dark']],
- ['device','general','Device name','','Manage in Zeph']]]]],
+ ['Startup & tray',[
+  ['start','power','Start with Windows','Launch Zeph when you sign in.'],
+  ['open','general','At Windows sign-in','',['Minimize to tray','Open window']],
+  ['close','tray','Close to system tray','Keep receiving files when you close the window.'] ]],
+ ['Sharing',[
+  ['menu','cursor','Show Send to Zeph in Explorer','Right-click files to start a transfer.'],
+  ['front','focus','Bring drafts to the front','Show Zeph over other windows when sharing files.'] ]],
+ ['Appearance & device',[
+  ['theme','theme','Theme','',['Follow Windows','Light','Dark']],
+  ['device','general','Device name','','Manage in Zeph'] ]]]],
  ['Notifications','bell',[
- ['Alerts',[
- ['alerts','bell','Show notifications','Show a desktop alert when something arrives.'],
- ['sound','sound','Play a sound',''],
- ['fullscreen','focus','Show over full-screen apps',''],
- ['preview','preview','Show filenames in notifications','Include filenames when Zeph makes them available.'],
- ['phone','bell','Phone notifications','Keep the inbox in the background and block Zeph web notifications in Companion. Phone alerts appear at bottom right.'],
- ['phonePreview','preview','Show message previews','May reveal private messages, names, or codes. Off by default.'],
- ['badge','badge','Show unread file count','Show the tray count even when desktop alerts are off.'],
- ['disconnect','link','Notify when disconnected','Alert me if Zeph goes offline or needs sign-in.']]],
+ ['Desktop alerts',[
+  ['alerts','bell','Show notifications','Turning this off pauses phone mirroring and new phone history. The tray count still works.'],
+  ['sound','sound','Play a sound',''],
+  ['fullscreen','focus','Show over full-screen apps',''] ],'alerts'],
+ ['Phone',[
+  ['phone','bell','Phone notifications','Keep the inbox in the background and block Zeph web notifications in Companion. Phone alerts appear at bottom right.'],
+  ['phonePreview','preview','Show message previews','May reveal private messages, names, or codes. Off by default.'] ],'alerts'],
+ ['Files & connection',[
+  ['preview','preview','Show filenames in notifications','Include filenames when Zeph makes them available.'],
+  ['complete','bell','Notify when transfers finish','Show an alert after a download or successful upload.'],
+  ['disconnect','link','Notify when disconnected','Alert me if Zeph goes offline or needs sign-in.'] ],'alerts'],
+ ['Tray count',[
+  ['badge','badge','Show unread file count','Show the tray count even when desktop alerts are off.'],
+  ['clear','badge','Clear unread file count','Reset the tray and optional browser badges.','Clear count'] ],'alerts'],
+ ['Display',[
+  ['monitor','general','Screen','Applies to all popups.',[]] ],'timing'],
+ ['Phone',[
+  ['phoneSeconds','clock','Phone notification duration','',presets] ],'timing'],
+ ['Other notifications',[
+  ['seconds','clock','Other notification duration','',presets],
+  ['corner','focus','Position','For inbox, transfer and connection alerts only.',['Bottom right','Bottom left','Top right','Top left']] ],'timing'],
  ['Notification history',[
- ['history','clock','Save notification history','Store recent alerts on this PC. Turning history off deletes saved entries. Dismissed alerts stay in history.'],
- ['historyHours','clock','Keep history for','',[['1','1 hour'],['6','6 hours'],['24','24 hours'],['72','3 days'],['168','7 days'],['0','Until cleared']]],
- ['historyLimit','badge','Maximum entries','',[['50','50'],['100','100'],['200','200'],['500','500']]],
- ['historyRemember','clock','Keep history between sessions','Save an encrypted copy on this PC once Zeph confirms your account. Turning this off deletes the copy and keeps the list until you exit.'],
- ['historyPhone','bell','Phone alerts','Save the app name for mirrored alerts. Turning this off deletes saved phone alerts.'],
- ['historyFiles','files','File alerts','Include incoming files, uploads and downloads. Turning this off deletes saved file alerts.'],
- ['historySystem','link','System and connection alerts','Include disconnection alerts. Turning this off deletes saved system alerts.'],
- ['historyMessages','preview','Save message previews','Message text is saved only when phone alerts and previews are on. It may include sign-in codes. Turning this off deletes saved message text.'],
- ['historyNames','preview','Save filenames','Filenames are saved only when file alerts and filename previews are on. Turning this off removes saved names.'],
- ['historyOpen','clock','Open notification history','Without a verified account, temporary entries disappear when your account is confirmed.','Open history']]],
- ['Placement and timing',[
- ['phoneSeconds','clock','Phone notification duration','',presets],
- ['seconds','clock','Other notification duration','',presets],
- ['monitor','general','Screen','',[]],
- ['corner','focus','Position','Applies to other notifications.',['Bottom right','Bottom left','Top right','Top left']]]]]],
+  ['history','clock','Save notification history','Store recent alerts on this PC. Turning history off deletes saved entries. Dismissed alerts stay in history.'],
+  ['historyOpen','clock','Open notification history','Without a verified account, temporary entries disappear when your account is confirmed.','Open history'] ],'history'],
+ ['Storage & limits',[
+  ['historyHours','clock','Keep history for','',[['1','1 hour'],['6','6 hours'],['24','24 hours'],['72','3 days'],['168','7 days'],['0','Until cleared']]],
+  ['historyLimit','badge','Maximum entries','',[['50','50'],['100','100'],['200','200'],['500','500']]],
+  ['historyRemember','clock','Keep history between sessions','Save an encrypted copy on this PC once Zeph confirms your account. Turning this off deletes the copy and keeps the list until you exit.'] ],'history'],
+ ['Alerts to save',[
+  ['historyPhone','bell','Phone alerts','Save the app name for mirrored alerts. Turning this off deletes saved phone alerts.'],
+  ['historyFiles','files','File alerts','Include incoming files, uploads and downloads. Turning this off deletes saved file alerts.'],
+  ['historySystem','link','System and connection alerts','Include disconnection alerts. Turning this off deletes saved system alerts.'] ],'history'],
+ ['Private details',[
+  ['historyMessages','preview','Save message previews','Message text is saved only when phone alerts and previews are on. It may include sign-in codes. Turning this off deletes saved message text.'],
+  ['historyNames','preview','Save filenames','Filenames are saved only when file alerts and filename previews are on. Turning this off removes saved names.'] ],'history']]],
  ['File transfers','files',[
  ['Receiving',[
- ['feedImages','photo','Show images in the feed','Preview pictures when available, even with automatic downloads off.'],
- ['folder','folder','Download folder','','Browse…'],
- ['auto','tray','Download new files automatically','Allow multiple downloads from app.zeph.to without asking. Files never open automatically.'],
- ['openFolder','folder','Open folder after download','Select the saved file in File Explorer. Turn this off for quiet downloads.'],
- ['rename','copy','Rename duplicates','If off, skip files with a name already in use.']]],
+  ['feedImages','photo','Show images in the feed','Preview pictures when available, even with automatic downloads off.'],
+  ['folder','folder','Download folder','','Browse…'],
+  ['auto','tray','Download new files automatically','Allow multiple downloads from app.zeph.to without asking. Files never open automatically.'],
+  ['openFolder','folder','Open folder after download','Select the saved file in File Explorer. Turn this off for quiet downloads.'],
+  ['rename','copy','Rename duplicates','If off, skip files with a name already in use.'] ]],
  ['Sending',[
- ['recipient','send','Default destination','Preselect a device for Explorer drafts. Check before sending.',{}],
- ['remember','clock','Remember last destination','Use the last device you selected instead.'],
- ['highlight','check','Highlight attached files','Mark attachments in green and show where to add more.']]],
- ['Activity',[
- ['complete','bell','Notify when transfers finish','Show an alert after a download or successful upload.']]]]],
+  ['remember','clock','Remember last destination','Pause the default destination and use the last device you selected.'],
+  ['recipient','send','Default destination','Preselect a device for Explorer drafts. Check before sending.',{}],
+  ['highlight','check','Highlight attached files','Mark attachments in green and show where to add more.'] ]]]],
  ['Advanced','advanced',[
  ['Updates',[
- ['updates','refresh','Automatic updates','Install updates when Zeph is idle in the tray.'],
- ['weekly','clock','Check frequency','',{'0':'Daily','1':'Weekly'}],
- ['checkUpdate','tray','Windows app','','Check for updates']]],
- ['Troubleshooting',[
- ['clear','badge','Clear unread file count','Reset the tray and optional browser badges.','Clear count'],
- ['test','bell','Test notification','Show a sample without sending anything.','Show test'],
- ['repair','cursor','Repair Send to Zeph','Restore the Explorer command. Windows may request approval.','Repair'],
- ['reconnect','refresh','Reconnect to Zeph','Reload the inbox. Finish any draft first.','Reconnect'],
- ['cache','clean','Clear cached files','Keep your sign-in, local keys and downloads.','Clear cache']]],
+  ['updates','refresh','Automatic updates','Install updates when Zeph is idle in the tray.'],
+  ['weekly','clock','Check frequency','',{'0':'Daily','1':'Weekly'}],
+  ['checkUpdate','tray','Windows app','','Check for updates'] ]],
  ['Browser add-on',[
- ['pair','browser','Optional Firefox / Zen add-on','Right-click to share links, image addresses or selected text. The badge shows new files. No browser sign-in is needed.','Set up']]],
- ['Preferences',[
- ['reset','refresh','Reset settings','Restore defaults on this PC. Your account and files stay intact.','Reset…']]]]]
+  ['pair','browser','Optional Firefox / Zen add-on','Right-click to share links, image addresses or selected text. The badge shows new files. No browser sign-in is needed.','Set up'] ]],
+ ['Troubleshooting',[
+  ['repair','cursor','Repair Send to Zeph','Restore the Explorer command. Windows may request approval.','Repair'],
+  ['reconnect','refresh','Reconnect to Zeph','Reload the inbox. Finish any draft first.','Reconnect'],
+  ['cache','clean','Clear cached files','Keep your sign-in, local keys and downloads.','Clear cache'] ]],
+ ['Reset',[
+  ['reset','refresh','Reset settings','Restore defaults and clear notification history on this PC. Your sign-in and files stay intact.','Reset…'] ]]]]
 ];
+const rowSpecs=new Map(pages.flatMap(p=>p[2].flatMap(group=>group[1])).map(row=>[row[0],row]));
 let state={},active=-1,saveTimer;
 const defaultStatus='Changes save automatically';
 function feedback(text=defaultStatus,kind=''){
  clearTimeout(saveTimer);
- if(!kind&&$('.durationEdit:not([hidden])'))text='Select Save to apply a custom time';
+ if(!kind&&$('.durationEdit:not([hidden])')?.closest('[role=tabpanel]:not([hidden])'))text='Select Save to apply a custom time';
  const status=$('#save');
  status.className=kind;status.textContent=text;
  $('#dismiss').hidden=kind!=='error';
@@ -180,8 +209,9 @@ function feedback(text=defaultStatus,kind=''){
 }
 $('#dismiss').onclick=()=>{feedback();$('nav [aria-current]').focus()};
 function saveError(id){
- document.getElementById(id)?.retryDuration?.();
- const spec=pages.flatMap(p=>p[2].flatMap(group=>group[1])).find(row=>row[0]===id);
+ const control=document.getElementById(id)||notificationContent.querySelector('#'+CSS.escape(id));
+ control?.retryDuration?.();
+ const spec=rowSpecs.get(id);
  const restored=state[id];
  let value=restored;
  if(!spec?.[4])value=restored==='1'?'On':'Off';
@@ -189,6 +219,7 @@ function saveError(id){
  else if(Array.isArray(spec[4]))value=Array.isArray(spec[4][0])?spec[4].find(([v])=>v===restored)?.[1]:spec[4][Number(restored)];
  else if(id==='recipient')value=restored||'Ask each time';
  else if(spec[4]===presets)value=durationLabel(restored);
+ else if(id==='weekly')value=spec[4][restored];
  feedback('Could not save “'+(spec?.[2]||'setting')+'”. '+(value?'Current value is “'+value+'”. ':'')+'Try again.','error');
 }
 function addonOptions(group,toggle){
@@ -222,10 +253,11 @@ function durationControl(group,row,select,label){
  error.id=id+'Error';input.setAttribute('aria-describedby',error.id);
  const [save,cancel]=edit.querySelectorAll('button');
  for(const b of [save,cancel])b.setAttribute('aria-label',b.textContent+' '+label.toLowerCase());
- let attempted,retry;
+ let attempted,retry,editing=false;
  select.retryDuration=()=>{retry=attempted};
+ select.discardDraft=()=>{editing=false;attempted=retry=undefined;input.value='';clearError()};
  function finish(value){
-  edit.hidden=true;
+  editing=false;edit.hidden=true;
   retry=undefined;
   attempted=select.value==='custom'?value:undefined;
   feedback();
@@ -250,11 +282,11 @@ function durationControl(group,row,select,label){
  select.onchange=()=>{
   if(select.value!=='custom'){finish(select.value);return}
   input.value=retry??(state[id]==='0'?'':state[id]);
-  clearError();edit.hidden=false;test.disabled=true;feedback();input.focus();input.select();
+  clearError();editing=true;edit.hidden=false;test.disabled=true;feedback();input.focus();input.select();
  };
  select.refresh=()=>{
   const value=state[id]??'5';
-  if(select.disabled)edit.hidden=true;
+  edit.hidden=!editing||select.disabled;
   if(select.dataset.saved!==value){
    select.dataset.saved=value;
    const list=[...presets];
@@ -265,23 +297,74 @@ function durationControl(group,row,select,label){
   select.value=edit.hidden?value:'custom';
   test.disabled=!edit.hidden;
   let hint=phone?'Phone alerts stack at the bottom right.':'Inbox, transfers and connection alerts.';
-  if(phone&&select.disabled)hint='Enable phone notifications to change this duration.';
+  if(select.disabled)hint=(phone?'Phone alerts stack at the bottom right. ':'')+
+   (state.alerts!=='1'?'Turn on Show notifications in Alerts.':'Enable phone notifications in Alerts to change this duration.');
   if(!select.disabled&&value==='0')hint+=' Automatic updates wait until the popup closes.';
   if(!select.disabled&&(value==='0'||+value>10)&&state[phone?'phonePreview':'preview']==='1')
    hint+=phone?' Message previews stay visible that long.':' Filenames stay visible that long.';
   $('#hint-'+id).textContent=hint;
  };
 }
-function selectPage(i){
+const tabs=[...document.querySelectorAll('#tabs button')];
+const notificationContent=document.createElement('div');
+function showTab(tab){
+ for(const item of tabs){
+  const selected=item===tab;
+  item.setAttribute('aria-selected',String(selected));
+  item.tabIndex=selected?0:-1;
+  document.getElementById(item.getAttribute('aria-controls')).hidden=!selected;
+ }
+ $('main').scrollTop=0;
+ if(!$('#save').className)feedback();
+}
+tabs.forEach((tab,i)=>{
+ tab.onclick=()=>showTab(tab);
+ tab.onkeydown=e=>{
+  const n=tabs.length;
+  const next={ArrowLeft:(i+n-1)%n,ArrowRight:(i+1)%n,Home:0,End:n-1}[e.key];
+  if(next===undefined)return;
+  e.preventDefault();showTab(tabs[next]);tabs[next].focus();
+ };
+});
+// The sticky header grows when a save error wraps or the tab strip appears.
+new ResizeObserver(()=>{$('main').style.scrollPaddingTop=($('header').offsetHeight+10)+'px'}).observe($('header'));
+function selectPage(i,tab=$('#alertsTab')){
  active=i;
  document.querySelectorAll('nav button').forEach((b,j)=>{if(i===j)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
- $('h1').textContent=pages[i][0];$('#sections').replaceChildren();
-
- for(const [name,rows] of pages[i][2]){
+ $('h1').textContent=pages[i][0];
+ $('#sections').replaceChildren();
+ $('#tabs').hidden=i!==1;
+ $('#transferAlerts').hidden=i!==2;
+ if(i===1){
+  // Retain the editors and their pending inputs through navigation.
+  $('#sections').append(notificationContent);
+  if(!notificationContent.childElementCount){
+   for(const item of tabs){
+    const panel=document.createElement('div');
+    panel.id=item.getAttribute('aria-controls');
+    panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',item.id);
+    notificationContent.append(panel);
+   }
+   buildGroups(i);
+  }
+  showTab(tab);
+ }else buildGroups(i);
+ sync();$('main').scrollTop=0;
+}
+$('#transferAlerts').onclick=()=>{
+ selectPage(1);
+ const target=$('#complete').disabled?$('#alerts'):$('#complete');
+ target.focus({preventScroll:true});target.scrollIntoView({block:'center'});
+};
+function buildGroups(i){
+ for(const [name,rows,tab] of pages[i][2]){
   const h=document.createElement('h2');h.textContent=name;
   const group=document.createElement('div');group.className='group';
-  if(name==='Notification history'){h.id='historyHeading';h.tabIndex=-1;group.id='historyGroup'}
-  $('#sections').append(h,group);
+  const section=document.createElement('section');
+  if(rows[0][0]==='history'){h.id='historyHeading';h.tabIndex=-1}
+  else if(tab==='history')section.className='historyDetail';
+  section.append(h,group);
+  (tab?$('#'+tab+'Panel'):$('#sections')).append(section);
   for(const [id,icon,label,desc,options] of rows){
    const row=document.createElement('div');row.className='row';row.innerHTML=glyph(icon)+'<div class="copy"><div class="name"></div><div class="desc"></div></div>';
    row.querySelector('.name').textContent=label;row.querySelector('.desc').textContent=desc;
@@ -308,7 +391,6 @@ function selectPage(i){
    if(id==='pair')addonOptions(group,c);
   }
  }
- sync();$('main').scrollTop=0;
 }
 function sync(){
  const s=state;
@@ -326,18 +408,26 @@ function sync(){
  const choices=[['','Ask each time'],...(s.devices||[]).map(x=>[x,x])];
  if(s.recipient&&!s.devices?.includes(s.recipient))choices.push([s.recipient,'Unavailable']);
  update('recipient',choices);
+ for(const section of document.querySelectorAll('.historyDetail'))section.hidden=s.history!=='1';
+ if($('#historyOpen'))$('#historyOpen').closest('.row').hidden=s.history!=='1';
  $('#historyOpen')?.toggleAttribute('disabled',s.history!=='1');
  for(const c of document.querySelectorAll('input[type=checkbox],select')){
   if(c.type==='checkbox')c.checked=s[c.id]==='1';else if(!c.refresh)c.value=s[c.id]??'0';
   c.disabled=(c.id==='weekly'&&s.updates==='0')||(c.id==='open'&&s.start!=='1')||(c.id==='recipient'&&s.remember==='1')||
    (['sound','fullscreen','preview','phone','phonePreview','disconnect','seconds','phoneSeconds','monitor','corner','complete'].includes(c.id)&&s.alerts!=='1')||
    (['phonePreview','phoneSeconds'].includes(c.id)&&s.phone!=='1')||
-   (['historyHours','historyLimit','historyRemember','historyPhone','historyFiles','historySystem','historyMessages','historyNames','historyOpen'].includes(c.id)&&s.history!=='1')||
+   (['historyHours','historyLimit','historyRemember','historyPhone','historyFiles','historySystem','historyMessages','historyNames'].includes(c.id)&&s.history!=='1')||
    (c.id==='historyMessages'&&(s.historyPhone!=='1'||s.phone!=='1'||s.phonePreview!=='1'))||
    (c.id==='historyNames'&&(s.historyFiles!=='1'||s.preview!=='1'));
   c.refresh?.();
  }
  const desc=(id,t)=>{const c=$('#'+id);if(c)c.parentNode.querySelector('.desc').textContent=t};
+ if($('#phone')){
+  for(const [id,key,detail] of [['phone','historyMessages','message text'],['phonePreview','historyMessages','message text'],['preview','historyNames','filenames']]){
+   const base=rowSpecs.get(id)[3];
+   desc(id,base+(s.history==='1'&&s[key]==='1'?' Turning this off removes saved '+detail+' from history.':''));
+  }
+ }
  const unavailable=s.recipient&&!s.devices?.includes(s.recipient);
  const prefix=s.remember==='1'?'Default paused. ':'';
  desc('recipient',prefix+(s.recipient?(unavailable?'Unavailable — ':'')+s.recipient:'Ask each time.'));
@@ -346,7 +436,7 @@ function sync(){
   recipient.title=s.recipient||'Ask each time';
   $('#hint-recipient').classList.toggle('warning',!!unavailable);
  }
- desc('complete',s.alerts==='1'?'Show an alert after a download or successful upload.':'Turn on “Show notifications” in Notifications to use this setting.');
+ desc('complete',s.alerts==='1'?rowSpecs.get('complete')[3]:'Turn on “Show notifications” above to use this setting.');
 
  const check=$('#checkUpdate');
  if(check){
@@ -381,18 +471,22 @@ function sync(){
  desc('folder',s.folder||'Windows Downloads');desc('device',s.device||'View this PC’s name in Zeph.');
  if(!$('#save').className)feedback();
  const missingLast=s.remember==='1'&&s.last&&!s.devices?.includes(s.last);
- desc('remember',s.remember==='1'?(s.last?(missingLast?'Unavailable — ':'Last choice — ')+s.last:'Choose a device in your next file draft.'):'Use the last device you selected instead.');
+ desc('remember',s.remember==='1'?(s.last?(missingLast?'Unavailable — ':'Last choice — ')+s.last:'Choose a device in your next file draft.'):rowSpecs.get('remember')[3]);
  $('#hint-remember')?.classList.toggle('warning',!!missingLast);
 }
 pages.forEach(([name,icon],i)=>{const b=document.createElement('button');b.innerHTML=glyph(icon);b.append(name);b.onclick=()=>selectPage(i);$('nav').append(b)});
 host.addEventListener('message',e=>{
  const data=e.data;
+ if(data.defaultsRestored){
+  for(const select of notificationContent.querySelectorAll('.timing select'))select.discardDraft();
+  return;
+ }
  if(data.msg){feedback(data.msg,/^(Could not|Cannot|Choose|Windows could not)/.test(data.msg)?'error':'info');return}
  if(data.failed){saveError(data.failed);return}
  state=data;if(active<0)selectPage(0);else sync();
  if(data.saved)feedback('✓ Saved','ok');
  if(data.showAddon==='1'){selectPage(3);const b=$('#pair');b.focus();b.click()}
- if(data.showHistorySettings==='1'){selectPage(1);$('#historyHeading').scrollIntoView({block:'start'});$('#historyHeading').focus()}
+ if(data.showHistorySettings==='1'){selectPage(1,$('#historyTab'));$('#historyHeading').focus({preventScroll:true})}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape')post('action:close')});
 post('ready');

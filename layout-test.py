@@ -9,18 +9,23 @@ with sync_playwright() as pw:
  dest='Teaching computer – shared library 03'
  for w in [320,332,385,400,435,520,565,566,590,640,760,761,940,1300]:
   frame(w,540)
-  update(dict(devices=[dest[:-1]+'1',dest[:-1]+'2'],recipient=dest,seconds='0',dark='1' if w%2==0 else '0'))
-  for i in range(4):
+  update(dict(devices=[dest[:-1]+'1',dest[:-1]+'2'],recipient=dest,seconds='0',history='1',dark='1' if w%2==0 else '0'))
+  for i,tab in [(0,None),(1,'alerts'),(1,'timing'),(1,'history'),(2,None),(3,None)]:
    sel(i)
+   if tab:
+    page.locator('#'+tab+'Tab').click()
    problems=call('''() => {
     const problems=[],q=s=>document.querySelector(s);
-    const groups=[...document.querySelectorAll('.group')],main=q('main');
+    const groups=[...document.querySelectorAll('.group')].filter(g=>g.offsetWidth),main=q('main');
+    if(!groups.length)problems.push('no groups visible');
+    if(q('#tabs').scrollWidth>q('#tabs').clientWidth)problems.push('tabs overflow');
     const rect=e=>e.getBoundingClientRect();
     const rights=new Set();
     if(main.scrollWidth>main.clientWidth)problems.push('page overflow');
     for(let g of groups){
      if(rect(g).left!==rect(groups[0]).left||rect(g).right!==rect(groups[0]).right)problems.push('card drift');
      for(let row of g.querySelectorAll('.row')){
+      if(!row.offsetWidth)continue;
       let c=row.lastElementChild;rights.add(rect(c).right);
       if(row.scrollWidth>row.clientWidth)problems.push(c.id+' overflow');
       if(c.tagName==='BUTTON'&&c.ariaLabel&&!c.ariaLabel.includes(c.textContent))problems.push(c.id+' label');
@@ -35,7 +40,7 @@ with sync_playwright() as pw:
     if(rights.size>1)problems.push('drift '+[...rights]);
     return problems;
    }''')
-   assert not problems,(w,i,problems)
+   assert not problems,(w,i,tab,problems)
    if i==2:
     assert page.locator('#hint-recipient').inner_text()=='Unavailable — '+dest
     page.locator('#recipient').focus()
@@ -54,8 +59,10 @@ with sync_playwright() as pw:
  assert page.locator('#hint-remember').inner_text()=='Unavailable — Missing phone'
  assert page.locator('#hint-recipient').inner_text()=='Default paused. Office PC'
  update(dict(alerts='0'))
+ page.locator('#transferAlerts').click()
+ assert call('document.activeElement.id')=='alerts'
  assert page.locator('#complete').is_disabled() and 'Turn on' in page.locator('#hint-complete').inner_text()
- sel(1)
+ page.locator('#timingTab').click()
  update(dict(monitor='2'))
  call("chrome.webview.fn({data:{failed:'monitor'}})")
  assert 'Screen 2' in page.locator('#save').inner_text()
@@ -63,6 +70,10 @@ with sync_playwright() as pw:
  update(dict(showAddon='1'))
  assert page.locator('#browsers').is_visible() and call('document.activeElement.id')=='pair'
  sel(3)
+ update(dict(weekly='1'))
+ call("chrome.webview.fn({data:{failed:'weekly'}})")
+ assert 'Weekly' in page.locator('#save').inner_text()
+ page.locator('#dismiss').click()
  frame(332,540)
  update(dict(updates='0',checking='1',updateText='Checking GitHub for a newer version…'))
  assert page.locator('#checkUpdate').is_disabled()

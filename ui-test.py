@@ -9,7 +9,86 @@ with sync_playwright() as pw:
   chrome.webview.postMessage=m=>{sent.push(m);send(m)};
  }""")
  page.locator('nav button').nth(1).click()
+ tabs=page.get_by_role('tab')
+ assert tabs.all_text_contents()==['Alerts','Timing & position','History']
+ assert page.get_by_role('tabpanel').count()==1
+ page.locator('#alertsTab').focus()
+ for key,target in [('ArrowLeft','history'),('Home','alerts'),('End','history'),('ArrowRight','alerts'),('ArrowRight','timing')]:
+  page.keyboard.press(key)
+  assert page.evaluate("document.activeElement.id")==target+'Tab'
+  assert page.locator('#'+target+'Tab').get_attribute('aria-selected')=='true'
+  assert page.get_by_role('tabpanel').get_attribute('id')==target+'Panel'
+  assert page.locator('main').evaluate('m=>m.scrollTop')==0
+ page.keyboard.press('Tab')
+ assert page.evaluate("document.activeElement.id")=='monitor'
+ assert page.locator('#testPhone').is_enabled()
+ assert page.locator('main').evaluate('m=>m.scrollHeight===m.clientHeight')
+ page.evaluate("chrome.webview.fn({data:{...fixture,showHistorySettings:'1'}})")
+ assert page.locator('#history').is_visible() and page.locator('#historyOpen').is_hidden()
+ assert page.locator('.row:visible').count()==1 and not page.evaluate('sent.length')
+ page.locator('#alertsTab').click()
+ page.locator('#alerts').uncheck()
+ assert page.locator('#history').is_enabled() and page.locator('#badge').is_enabled()
+ page.locator('#clear').click()
+ assert page.evaluate("sent.at(-1)")=='action:clear'
+ page.locator('#timingTab').click()
+ for test in ('testPhone','test'):
+  page.locator('#'+test).click()
+  assert page.evaluate("sent.at(-1)")=='action:'+test
+ page.locator('#alertsTab').click()
+ page.locator('#alerts').check()
  page.locator('#phone').check()
+ page.locator('#timingTab').click()
+ page.locator('#phoneSeconds').select_option('custom')
+ page.locator('#phoneSecondsValue').fill('73')
+ page.locator('#historyTab').click()
+ page.locator('nav button').first.click()
+ page.locator('nav button').nth(1).click()
+ page.locator('#timingTab').click()
+ assert page.locator('#phoneSecondsValue').input_value()=='73' and page.evaluate('fixture.phoneSeconds')=='5'
+ page.locator('#phoneSecondsValue').press('Escape')
+ assert page.evaluate("document.activeElement.id")=='phoneSeconds'
+ page.locator('#seconds').select_option('custom')
+ page.locator('#secondsValue').fill('81')
+ page.locator('nav button').nth(3).click()
+ page.locator('#reset').click()
+ assert page.evaluate('sent.at(-1)')=='action:reset'
+ # A canceled reset sends no confirmation and must leave the draft alone.
+ page.locator('nav button').nth(1).click()
+ page.locator('#timingTab').click()
+ assert page.locator('#secondsValue').input_value()=='81'
+ page.locator('nav button').nth(3).click()
+ page.locator('#reset').click()
+ page.evaluate("chrome.webview.fn({data:{msg:'Could not save defaults.'}})")
+ page.locator('#dismiss').click()
+ page.locator('nav button').nth(1).click()
+ page.locator('#timingTab').click()
+ assert page.locator('#secondsValue').input_value()=='81'
+ page.locator('nav button').nth(3).click()
+ page.locator('#reset').click()
+ page.evaluate("chrome.webview.fn({data:{defaultsRestored:true}});chrome.webview.fn({data:{...fixture}})")
+ page.locator('nav button').nth(1).click()
+ page.locator('#timingTab').click()
+ assert page.locator('#secondsValue').is_hidden() and page.locator('#test').is_enabled()
+ assert page.locator('#seconds').is_enabled() and page.locator('#seconds').input_value()=='5'
+ # A failed write can arrive after the user has left Notifications.
+ page.locator('#seconds').select_option('custom')
+ page.locator('#secondsValue').fill('133')
+ page.evaluate("window.realSend=chrome.webview.postMessage;chrome.webview.postMessage=m=>sent.push(m);void 0")
+ page.locator('#secondsValue').press('Enter')
+ page.locator('nav button').first.click()
+ page.evaluate("""() => {
+  chrome.webview.postMessage=window.realSend;
+  chrome.webview.fn({data:{...fixture}});
+  chrome.webview.fn({data:{failed:'seconds'}});
+ }""")
+ page.locator('#dismiss').click()
+ page.locator('nav button').nth(1).click()
+ page.locator('#timingTab').click()
+ page.locator('#seconds').select_option('custom')
+ assert page.locator('#secondsValue').input_value()=='133'
+ page.locator('#secondsValue').press('Escape')
+ print('PASS keyboard tabs, disabled history, tray, samples, and draft preservation',flush=True)
  for key,other,test in [('seconds','phoneSeconds','test'),('phoneSeconds','seconds','testPhone')]:
   control=page.locator('#'+key)
   number=page.locator('#'+key+'Value')
@@ -55,8 +134,9 @@ with sync_playwright() as pw:
   number.press('Escape')
   page.evaluate("() => { chrome.webview.postMessage=goodSend }")
   control.select_option('5')
+ page.locator('#alertsTab').click()
  page.locator('#phone').uncheck()
- page.locator('nav button').nth(1).click()
+ page.locator('#historyTab').click()
  history=page.locator('#history')
  assert history.get_attribute('role')=='switch' and not history.is_checked()
  assert page.locator('#historyHours').input_value()=='24'
@@ -65,26 +145,35 @@ with sync_playwright() as pw:
  assert page.locator('#historyRemember').is_checked()
  for key in ('historyHours','historyLimit','historyPhone','historyFiles','historySystem','historyMessages','historyNames','historyOpen'):
   assert page.locator('#'+key).is_disabled()
+  assert page.locator('#'+key).is_hidden()
  assert 'Turning history off deletes' in page.locator('#hint-history').inner_text()
  assert 'Dismissed alerts stay' in page.locator('#hint-history').inner_text()
  assert 'verified account' in page.locator('#hint-historyOpen').inner_text()
  history.check()
  assert page.locator('#historyHours').is_enabled() and page.locator('#historyLimit').is_enabled()
  assert page.locator('#historyMessages').is_disabled() and page.locator('#historyNames').is_disabled()
+ page.locator('#alertsTab').click()
  page.locator('#phone').check()
  page.locator('#phonePreview').check()
+ page.locator('#historyTab').click()
  page.locator('#historyPhone').uncheck()
  assert page.locator('#historyMessages').is_disabled()
  page.locator('#historyPhone').check()
  assert page.locator('#historyMessages').is_enabled()
  page.locator('#historyMessages').check()
+ page.locator('#alertsTab').click()
  page.locator('#preview').check()
+ page.locator('#historyTab').click()
  assert page.locator('#historyNames').is_enabled()
  page.locator('#historyNames').check()
  page.locator('#historyFiles').uncheck()
+ # The native privacy rules remove the opt-in along with stored names.
+ page.evaluate("fixture.historyNames='0';chrome.webview.fn({data:{...fixture}})")
  assert page.locator('#historyNames').is_disabled()
  page.locator('#historyFiles').check()
  assert page.locator('#historyNames').is_enabled()
+ assert not page.locator('#historyNames').is_checked()
+ page.locator('#historyNames').check()
  page.locator('#historyHours').select_option('168')
  page.locator('#historyLimit').select_option('500')
  assert page.evaluate("fixture.historyHours==='168'&&fixture.historyLimit==='500'")
@@ -96,9 +185,15 @@ with sync_playwright() as pw:
  page.locator('#historyOpen').click()
  assert page.evaluate("sent.at(-1)")=='action:history'
  page.screenshot(path='notification-history.png')
+ page.locator('#alertsTab').click()
+ assert 'removes saved message text' in page.locator('#hint-phonePreview').inner_text()
+ assert 'removes saved filenames' in page.locator('#hint-preview').inner_text()
  page.locator('#phonePreview').uncheck()
  page.locator('#preview').uncheck()
  page.locator('#phone').uncheck()
+ page.evaluate("fixture.historyNames=fixture.historyMessages='0';chrome.webview.fn({data:{...fixture}})")
+ page.locator('#historyTab').click()
+ assert not page.locator('#historyMessages').is_checked() and not page.locator('#historyNames').is_checked()
  history.uncheck()
  assert page.locator('#historyHours').is_disabled() and page.locator('#historyOpen').is_disabled()
  print('PASS history defaults, privacy, opt-in categories, duration/limit, navigation and action',flush=True)
@@ -132,13 +227,20 @@ with sync_playwright() as pw:
     page.locator('#remember').check()
     assert page.locator('#recipient').is_disabled()
     page.locator('#remember').uncheck()
-    page.locator('#complete').focus()
+    assert page.locator('#recipient').input_value()=='Android Phone'
+    page.locator('#transferAlerts').press('Enter')
+    assert page.evaluate("document.activeElement.id==='complete'")
+    assert page.evaluate("""() => {
+     const box=document.activeElement.getBoundingClientRect();
+     return box.top>=document.querySelector('header').getBoundingClientRect().bottom && box.bottom<=innerHeight
+    }""")
     y=page.locator('main').evaluate('e=>e.scrollTop')
     page.keyboard.press('Space')
     assert page.evaluate("document.activeElement.id==='complete'")
     assert page.locator('main').evaluate('e=>e.scrollTop')==y
-    assert page.locator('#recipient').input_value()=='Android Phone'
    if i==3:
+    assert page.locator('#clear,#test').count()==0
+    assert 'clear notification history' in page.locator('#hint-reset').inner_text()
     check=page.locator('#checkUpdate')
     frequency=page.locator('#weekly')
     assert frequency.locator('option').all_text_contents()==['Daily','Weekly']
@@ -210,6 +312,7 @@ with sync_playwright() as pw:
     assert phone_preview.is_disabled()
     phone.check()
     assert page.locator('#phoneSeconds').is_enabled()
+    page.locator('#timingTab').click()
     page.locator('#phoneSeconds').select_option('custom')
     page.locator('#phoneSecondsValue').fill('42')
     page.locator('#phoneSecondsValue').locator('../..').get_by_text('Save',exact=True).click()
@@ -219,6 +322,7 @@ with sync_playwright() as pw:
     assert not page.evaluate("Array.from(document.querySelectorAll('.timing, .row')).some(e=>e.scrollWidth>e.clientWidth)")
     page.locator('#seconds').select_option('5')
     page.locator('#phoneSeconds').select_option('5')
+    page.locator('#alertsTab').click()
     phone_preview.check()
     assert phone_preview.is_checked() and page.evaluate("fixture.phonePreview")=='1'
     phone.uncheck()

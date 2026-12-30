@@ -75,10 +75,12 @@ The panel uses Zeph’s device list and connection updates. **Unknown** means li
 
 Right-click the tray icon and choose **Settings**, or use **Settings** in the Zeph window. Changes save on this PC.
 
-- **General** controls Windows startup, the initial window, closing to the tray, Explorer sharing, bringing drafts forward and the light or dark theme. **Manage in Zeph** opens Zeph’s own device settings.
-- **Notifications** controls sound, full-screen alerts, filename previews, the tray count, disconnect warnings, screen, corner and duration. **Show test** previews a desktop popup even when regular alerts are off. These popups are separate from Windows notification history. Turning off alerts or filename previews immediately closes any affected alert. To dismiss all popups with the keyboard, press **Windows+B**, select the Zeph tray icon, press **Shift+F10**, then choose **Dismiss all notifications**.
-- **File transfers** controls feed previews, the local download folder, duplicate names, automatic downloads, opening the folder, default destination, attachment highlights and completion alerts.
-- **Advanced** lets you clear the count, test notifications, repair Explorer sharing, reconnect, clear cached files, install the browser extension or reset local preferences. Clearing the disk cache keeps your sign-in.
+- **General** groups startup and tray behavior, sharing through Explorer, and appearance and device settings. **Manage in Zeph** opens Zeph’s own device settings.
+- **Notifications** opens on **Alerts**. Choose sounds, full-screen behavior, phone and filename previews, transfer completion and disconnect warnings. You can show or clear the unread tray count even with popups off. Use **Timing & position** to place and test popups and **History** to choose what to save. Use the arrow keys to switch tabs.
+- **File transfers** groups receiving and sending options. **Remember last destination** pauses your default destination until you turn it off. **Manage transfer completion alerts** opens the corresponding control in Notifications.
+- **Advanced** groups updates, browser add-on setup, troubleshooting and reset. Clearing the disk cache keeps your sign-in. Resetting settings also clears notification history.
+
+**Show test** previews a popup even when regular alerts are off. These popups are separate from Windows notification history. Turning off alerts or filename previews immediately closes any affected alert. To dismiss all popups with the keyboard, press **Windows+B**, select the Zeph tray icon, press **Shift+F10**, then choose **Dismiss all notifications**.
 
 **Show images in the feed** is on by default under **Settings → File transfers → Receiving**. It shows the whole picture within the feed card when Zeph supplies a thumbnail. Zeph typically previews the first file and may skip large encrypted images. If Zeph has already displayed a matching image in the details pane, Companion can also show it in the feed. Otherwise, open the transfer to see what is available. Turning previews off hides the feed pictures. Zeph still manages its own loading and cache. This switch does not save files, change read status, or control the details pane.
 
@@ -88,7 +90,7 @@ Automatic downloads and filename previews start off. Automatic downloads work wh
 
 ## Notification history
 
-History is off by default. To start saving alerts on this PC, open **Settings → Notifications** and turn on **Save notification history**. Under **Notification history**, choose which categories to keep.
+History is off by default. Open **Settings → Notifications → History** and turn on **Save notification history** to see storage limits, alert categories and private details. Turning history off deletes saved entries.
 
 History starts empty and records new alerts while Companion is running, the inbox has identified the device and Windows is unlocked. It cannot retrieve older Android notifications. Phone alerts require [phone mirroring](#android-phone-notifications-experimental). Test popups are excluded.
 
@@ -102,7 +104,7 @@ Choose **Zeph → Notification history**, or right-click the tray icon and choos
 
 Phone history shows the app name by default. To save more detail, enable both switches in the relevant row under **Settings → Notifications**.
 
-| Detail | Popup setting | History setting |
+| Detail | Alerts tab | History tab |
 | --- | --- | --- |
 | Short phone message | Show message previews | Save message previews |
 | Filename | Show filenames in notifications | Save filenames |
@@ -115,7 +117,7 @@ Locking Windows closes history. Signing out, switching accounts, turning off his
 
 ## How long notifications stay on screen
 
-Open **Settings → Notifications → Placement and timing**. Set **Phone notification duration** for Android popups and **Other notification duration** for inbox, transfer and connection alerts. Turn on phone notifications to change their duration. **Show test** displays a sample with no personal content.
+Open **Settings → Notifications → Timing & position**. Choose a screen for all popups. Phone alerts always stack at the bottom right. **Position** sets the corner for other alerts. Set **Phone notification duration** for Android popups and **Other notification duration** for inbox, transfer and connection alerts. Turn on phone notifications in **Alerts** to change their duration. **Show test** displays a sample with no personal content.
 
 Choose **3, 5, 10, 15 or 30 seconds**, **1 minute**, **Custom…** or **Until dismissed**. For a custom time, enter a whole number from 1 to 300 seconds and select **Save**. **Cancel** or **Esc** discards the edit. Changes apply to the next popup. Both durations default to 5 seconds. On upgrade, other alerts keep their old duration. Phone alerts start with the time they previously used, including 10 seconds if the old setting was longer or indefinite.
 

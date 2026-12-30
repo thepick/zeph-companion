@@ -15,7 +15,7 @@ I built this for my own use because I wanted to send files straight from File Ex
 
 ## Catch up on missed alerts
 
-Turn on **Settings → Notifications → Save notification history**. Right-click the tray icon and choose **Notification history** to find a phone alert, file transfer or connection warning. Reviewing alerts leaves the file badge unchanged.
+Turn on **Settings → Notifications → History → Save notification history**. Right-click the tray icon and choose **Notification history** to find a phone alert, file transfer or connection warning. Reviewing alerts leaves the file badge unchanged.
 
 Companion keeps up to 200 entries for 24 hours by default. You can change both limits or keep the list only until you exit. [How storage and privacy work](GUIDE.md#notification-history)
 
